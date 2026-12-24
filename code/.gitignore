@@ -1,0 +1,13 @@
+keysound
+*.o
+*.d
+tests/test_config
+tests/test_library
+tests/test_input
+tests/tmp_*/
+tests/runtime/
+tests/autostart/
+tests/stage/
+tests/sanitize/
+tests/keysound_sanitize
+tests/*.log
