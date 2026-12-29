@@ -11,14 +11,15 @@ background service to babysit. Just typing sounds.
   Oreo Soft (default), Real Red Soft, Real Topre Soft, ASMR Cream, Deep
   Thock, Velvet Deep, and Wooden Keys. Import your own WAV, OGG, MP3, or
   FLAC too, or drop in a Mechvibes-style sound pack.
-- **Works everywhere** — X11 and Wayland, system-wide, in every app.
+- **Works everywhere** — Linux (X11 and Wayland), Windows, and macOS,
+  system-wide, in every app.
 - **Small and fast** — one ~2.5 MB file, about 8 MB of memory while
   running, sounds within a few milliseconds of the keystroke.
 - **Plays well with others** — runs in the background, starts at login if
   you want, and one command removes it completely.
 
-Linux today (any distribution from the last decade); Windows and macOS
-executables are planned.
+One program, three platforms, identical sound packs: Linux, Windows 7+, and
+macOS. The same sound pack files work on all of them.
 
 ## Get keysmash
 
@@ -45,7 +46,6 @@ Type something. It sounds. Press `Ctrl+C` when you want silence.
 
 Skip the script if you already downloaded the file. Pick yours from
 [`executables/linux/`](executables/linux/):
-
 | File | For |
 | --- | --- |
 | `keysmash-2.0.0-linux-x86_64` | PCs and laptops (Intel/AMD) |
@@ -72,9 +72,27 @@ keysmash autostart on     # start automatically at login
 
 No compiler, no installer, no dependencies.
 
+### Windows and macOS
+
+The same single-file executables live in
+[`executables/windows/`](executables/windows/) and
+[`executables/macos/`](executables/macos/):
+
+- **Windows** (Windows 7 and newer): run
+  `keysmash-2.0.0-windows-x86_64.exe run` from a Command Prompt. Sounds
+  unpack to `%LOCALAPPDATA%\keysmash`; `autostart on` uses the registry.
+- **macOS**: run `./keysmash-2.0.0-macos-universal run` after `chmod +x`.
+  Approve keysmash once under System Settings → Privacy & Security → Input
+  Monitoring so it can hear the keyboard.
+
+Everyday commands (`start`, `stop`, `select`, `volume`, `import`,
+`autostart`, `uninstall`, …) are identical on all three platforms; only the
+storage locations differ. See the README in each folder for the specifics.
+
 ### 3. Build it from source
 
-If you would rather build it yourself, you need a C compiler and GNU make:
+If you would rather build it yourself, you need a C compiler and GNU make.
+The build auto-detects your OS:
 
 ```bash
 cd code

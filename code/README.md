@@ -3,22 +3,59 @@
 A small native C program that plays a keyboard typing sound whenever you type. It
 includes built-in sound packs (default: **Real Oreo Soft**) and lets you import and
 select your own sound. It has no window, tray icon, Python runtime, or systemd
-service.
+service. One codebase builds native executables for **Linux, Windows, and macOS**
+that share the same sound packs, the same payload format, and the same commands.
+
+## Source layout
+
+The sources are grouped by operating system:
+
+```
+src/
+  main.c           portable command line and run loop
+  common/          portable core shared by every OS
+    audio.c        miniaudio playback mixer (WASAPI / PulseAudio / CoreAudio)
+    pack.c         sound pack loading (Mechvibes-style config.json)
+    library.c      sound library, selection, volume, import
+    payload.c      embedded sound-pack self-extraction
+    platform.h     the thin OS abstraction used by the portable core
+    keycodes.h     the shared evdev key space (packs are OS-independent)
+    input.h        keyboard input interface
+    control.h      single-instance lock, requests, autostart, spawn interface
+  linux/           Linux backends: evdev + X11 input, flock/lock-file control,
+                   XDG autostart, forked background instances
+  windows/         Windows backends: WH_KEYBOARD_LL input, named-mutex and
+                   named-event control, registry autostart, DETACHED_PROCESS
+                   background instances, UTF-8 application manifest
+  macos/           macOS backends: CGEventTap input, LaunchAgent autostart,
+                   ~/Library storage, forked background instances
+```
+
+`make` detects the OS and compiles `src/common` plus the matching backend; cross
+builds select the backend with `KEYSMASH_OS=windows` (or `macos`).
+
+Everything that differs per OS is documented in that OS's own backend
+README: [`src/linux/README.md`](src/linux/README.md),
+[`src/windows/README.md`](src/windows/README.md), and
+[`src/macos/README.md`](src/macos/README.md).
 
 ## Quick start
 
 ### Download (no compiler needed)
 
-Prebuilt Linux executables live in
-[`executables/linux/`](../executables/linux/). Each file is a complete
-keysmash: the program plus all built-in sounds inside one ~2.5 MB native
+Prebuilt executables live in `executables/`, one folder per OS. Each file is a
+complete keysmash: the program plus all built-in sounds inside one native
 executable.
 
-| File | Runs on |
-| --- | --- |
-| `keysmash-2.0.0-linux-x86_64` | PCs and laptops (Intel/AMD), glibc 2.17+ (2014 and newer) |
-| `keysmash-2.0.0-linux-arm64` | Raspberry Pi 3/4/5 with a 64-bit OS, other ARM64 machines, glibc 2.17+ |
-| `keysmash-2.0.0-linux-armv7` | Raspberry Pi 2/3/4/5 with a 32-bit OS, other ARM boards, glibc 2.36+ (Raspberry Pi OS Bookworm, 2023, and newer) |
+| Folder | Files | Runs on |
+| --- | --- | --- |
+| [`executables/linux/`](../executables/linux/) | `keysmash-2.0.0-linux-x86_64` | PCs and laptops (Intel/AMD), glibc 2.17+ (2014 and newer) |
+| | `keysmash-2.0.0-linux-arm64` | Raspberry Pi 3/4/5 with a 64-bit OS, other ARM64 machines, glibc 2.17+ |
+| | `keysmash-2.0.0-linux-armv7` | Raspberry Pi 2/3/4/5 with a 32-bit OS, other ARM boards, glibc 2.36+ (Raspberry Pi OS Bookworm, 2023, and newer) |
+| [`executables/windows/`](../executables/windows/) | `keysmash-2.0.0-windows-x86_64.exe` | 64-bit Windows 7 and newer, fully statically linked |
+| | `keysmash-2.0.0-windows-i686.exe` | 32-bit Windows 7 and newer |
+| [`executables/macos/`](../executables/macos/) | `keysmash-2.0.0-macos-universal` | Every Mac from 2018 on (Apple Silicon + Intel) |
+| | `keysmash-2.0.0-macos-arm64` / `keysmash-2.0.0-macos-x86_64` | Apple Silicon Macs / Intel Macs |
 
 Pick the file for your machine, then:
 
@@ -39,12 +76,12 @@ keysmash run
 
 - A newer executable refreshes the unpacked built-in sounds by itself. A
   directory installed with `make install` or filled by hand is never
-  overwritten; to force a refresh, remove `~/.local/share/keysmash/packs` and
-  run keysmash again.
-- Renaming or moving the file is fine: it locates itself through
-  `/proc/self/exe`, and `keysmash autostart on` records the current path.
-- Windows and macOS executables will appear in `executables/windows/` and
-  `executables/macos/` when those ports are released.
+  overwritten; to force a refresh, remove the packs directory and run
+  keysmash again.
+- Renaming or moving the file is fine: it locates itself through the OS
+  (Linux `/proc/self/exe`, Windows `GetModuleFileName`, macOS
+  `_NSGetExecutablePath`), and `keysmash autostart on` records the current
+  path.
 
 ### Try it from source
 
@@ -224,15 +261,16 @@ per-key V2 sound pack instead of the selected library sound. You can also set
 
 ## Keyboard access
 
-`keysmash` first tries Linux `evdev` (`/dev/input/event*`). If it can read a keyboard
-there, it uses `evdev` on both X11 and Wayland.
+Per-OS details live in each backend's README —
+[Linux](src/linux/README.md), [Windows](src/windows/README.md), and
+[macOS](src/macos/README.md). In short:
 
-If `evdev` is not readable, it falls back to X11 XRecord when `DISPLAY` is set. This
-requires no extra permissions, but it needs the X11 library (`libXtst.so.6`) and does
-not work in a Wayland session.
-
-To enable the lower-overhead `evdev` path, add your user to the `input` group, then
-log out and back in:
+**Linux.** `keysmash` first tries Linux `evdev` (`/dev/input/event*`). If it can read
+a keyboard there, it uses `evdev` on both X11 and Wayland. If `evdev` is not
+readable, it falls back to X11 XRecord when `DISPLAY` is set (no extra permissions,
+but it needs `libXtst.so.6` and does not work in a Wayland session). To enable the
+lower-overhead `evdev` path, add your user to the `input` group, then log out and
+back in:
 
 ```bash
 sudo usermod -a -G input "$USER"
@@ -242,6 +280,30 @@ Membership in `input` grants read access to input devices, so this is a real
 permission change. To check the active backend, run `keysmash run` or
 `keysmash start`; it prints `evdev` or `X11`. If `keysmash` is already running,
 `keysmash restart` uses the updated permissions.
+
+**Windows.** A `WH_KEYBOARD_LL` low-level keyboard hook hears keystrokes in every
+app with no administrator rights and no drivers. `keysmash run` reports
+"Windows keyboard hook input". Only one instance can hold the hook at a time —
+which the single-instance lock already enforces.
+
+**macOS.** A CoreGraphics event tap hears keystrokes in every app. macOS requires
+the user to trust the program first: on the first run it asks to monitor the
+keyboard, and you approve keysmash under System Settings → Privacy & Security →
+Input Monitoring (older systems: Accessibility). `keysmash run` prints
+"macOS event tap input" once access is granted, and a clear instruction while
+it is not.
+
+## Where things are stored
+
+| | Linux | Windows | macOS |
+| --- | --- | --- | --- |
+| Built-in and imported sounds | `~/.local/share/keysmash` | `%LOCALAPPDATA%\keysmash` | `~/Library/Application Support/keysmash` |
+| Selection and volume settings | `~/.config/keysmash` | `%APPDATA%\keysmash` | `~/Library/Preferences/keysmash` |
+| Runtime (PID) file | `$XDG_RUNTIME_DIR` or `/tmp` | `%TEMP%` | `$TMPDIR` or `/tmp` |
+| Login autostart | `~/.config/autostart/keysmash.desktop` | registry Run value (HKCU) | `~/Library/LaunchAgents/com.keysmash.keysmash.plist` |
+
+The `KEYSMASH_DATA_DIR`, `KEYSMASH_CONFIG_DIR`, and `KEYSMASH_RUNTIME_DIR`
+environment overrides work on every OS.
 
 ## Small and light
 
@@ -255,15 +317,34 @@ depends on the audio server, desktop session, and hardware.
 ## Build and test
 
 Building requires only a C compiler and GNU make; X11 headers are vendored with the
-source. From the `code` directory:
+source and the OS is detected automatically. From the `code` directory:
 
 ```bash
-make -j            # build ./keysmash
+make -j            # build ./keysmash (keysmash.exe on Windows)
 make test          # config, library, import, CLI, and payload tests
 make test-live     # optional: real audio device and live update tests
-make test-input    # optional: inject a test key through X11
+make test-input    # optional (Linux): inject a test key through X11
 ./keysmash test    # play the selected sound through the real audio device
 ```
+
+Per platform:
+
+- **Linux**: any distribution with GCC or Clang. Tests also exercise real
+  WAV/FLAC/MP3 import decoding when `gst-launch-1.0` is available.
+- **Windows**: cross-compile from Linux with mingw-w64
+  (`gcc-mingw-w64-x86_64` / `gcc-mingw-w64-i686`) using
+  `make KEYSMASH_OS=windows CROSS=x86_64-w64-mingw32- keysmash.exe`, or build
+  natively from an MSYS2 MinGW shell with `make KEYSMASH_OS=windows`. The
+  result is fully statically linked. `code/tools/test-windows.sh` is an
+  optional verification harness that runs the full functional suite against
+  a built `.exe` through wine — the build and the executables themselves
+  are native and never involve wine.
+- **macOS**: on a Mac with Xcode Command Line Tools
+  (`xcode-select --install`), plain `make -j` links against CoreGraphics,
+  CoreAudio, and CoreFoundation.
+
+Object files for each platform build into `build/<os>/`, so several platforms
+can be built from one tree without interference.
 
 - Build and install steps show a single updating progress line with percentage and
   step count. Use `make V=1 ...` to print the full commands.
@@ -280,14 +361,37 @@ make test-input    # optional: inject a test key through X11
 
 ## Release executables
 
-`make release` builds the downloadable single-file executables into
-`../executables/linux/` for three architectures: `x86_64` (PCs), `arm64`
-(Raspberry Pi 3/4/5 with 64-bit OS), and `armv7` (Raspberry Pi with 32-bit OS).
-Each file embeds all built-in sound packs; on first run it unpacks them to
-`~/.local/share/keysmash/packs` and then behaves like a normal install.
+`make release-*` builds the downloadable single-file executables into
+`../executables/<os>/`. Every file embeds all built-in sound packs; on first
+run it unpacks them and then behaves like a normal install. The payload
+format (program image + packs + trailer) is identical on all three OSes —
+trailing data after the native program image is ignored by the ELF, PE, and
+Mach-O loaders alike.
 
-The builds happen inside Docker against old glibc versions, so one file runs
-on old and new distributions alike; end users never need Docker. The first
-release also downloads the build images (about 1 GB) and, if needed, enables
-Docker's ARM emulation once. `make release-local` builds a payload executable
-for this machine only, into `dist/`, without Docker.
+| Target | Output | Where it can run |
+| --- | --- | --- |
+| `make release` | `executables/linux/` ×3 (x86_64, arm64, armv7) | any Linux host with Docker (old-glibc images, so one file runs everywhere) |
+| `make release-local` | `dist/` for this machine | no Docker needed |
+| `make release-windows` | `executables/windows/` ×2 (x86_64.exe, i686.exe) | any Linux host with mingw-w64; wine, when present, only runs an optional smoke test |
+| `make release-macos` | `executables/macos/` ×3 (arm64, x86_64, universal) | **on a Mac only** — Apple's compiler and SDK are not licensed to run elsewhere |
+
+The Linux builds happen inside Docker against old glibc versions, so one file
+runs on old and new distributions alike; end users never need Docker. The
+first release also downloads the build images (about 1 GB) and, if needed,
+enables Docker's ARM emulation once.
+
+The Windows builds are fully static (no Visual C++ runtime needed) and embed
+a manifest that puts the process on the UTF-8 code page, so paths with any
+characters work everywhere. The executables import only Windows' own system
+DLLs and are native in every respect; on this Linux development machine they
+are functionally verified through the optional wine harness
+(`tools/test-windows.sh`), which executes the same native binaries — Windows
+users never need wine.
+
+The macOS builds need a Mac because Apple licenses its toolchain and SDK for
+Apple hardware only. `make release-macos` (which first runs the test suite)
+builds arm64 and x86_64 natively, merges a universal binary with `lipo`, and
+smoke-tests the native architecture. The `build.yml` GitHub workflow does
+exactly this on GitHub's macOS runners and attaches the files to every push,
+which is the easiest way to produce the macOS executables without owning a
+Mac.

@@ -1,0 +1,66 @@
+name: build
+
+# Builds and tests keysmash on every platform:
+#   - Linux: native build + full test suite, plus the x86_64 payload release
+#   - Windows: mingw-w64 cross build (x86_64 + i686) + functional test under
+#     wine, exactly like a local "make release-windows"
+#   - macOS: native build on a GitHub Mac runner (Apple's toolchain only
+#     runs on macOS), producing arm64, x86_64, and universal executables
+#
+# The executables land in executables/<os>/ and are attached as artifacts;
+# merge them into the repository for a release.
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  linux-and-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 wine64
+
+      - name: Linux build and test suite
+        run: make -C code test
+
+      - name: Linux x86_64 release executable (embedded packs)
+        run: make -C code release-local
+
+      - name: Windows release executables (x86_64 + i686, embedded packs)
+        run: make -C code release-windows
+
+      - name: Windows functional test under wine (x86_64)
+        run: |
+          exe=$(ls executables/windows/keysmash-*-windows-x86_64.exe)
+          code/tools/test-windows.sh "$exe"
+
+      - name: Windows functional test under wine (i686)
+        run: |
+          exe=$(ls executables/windows/keysmash-*-windows-i686.exe)
+          code/tools/test-windows.sh "$exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keysmash-linux-windows
+          path: |
+            executables/
+            code/dist/
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: macOS build, test suite, and release executables
+        run: make -C code release-macos
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keysmash-macos
+          path: executables/macos/
