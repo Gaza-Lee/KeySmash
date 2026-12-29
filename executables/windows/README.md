@@ -14,6 +14,21 @@ Every file is completely self-contained and statically linked: the program,
 the audio engine, and all built-in sounds in one `.exe`. Nothing else is
 needed, not even Visual C++ runtime libraries.
 
+## Install with PowerShell
+
+One command, from any directory, no administrator rights:
+
+```powershell
+iwr https://raw.githubusercontent.com/Gaza-Lee/KeySmash/main/install.ps1 -UseBasicParsing | iex
+```
+
+It checks your CPU, downloads the right file from the table below, installs
+it as `%LOCALAPPDATA%\Programs\keysmash\keysmash.exe`, adds that folder to
+your user PATH (new terminals pick it up automatically), clears the
+downloaded file's "blocked" mark so SmartScreen stays quiet, and runs
+`keysmash version` to verify before it declares success. Git Bash users get
+the same result with `sh install.sh`.
+
 ## Use
 
 Download the file for your machine and open a Command Prompt or PowerShell in

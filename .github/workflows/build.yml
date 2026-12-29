@@ -3,7 +3,9 @@ name: build
 # Builds and tests keysmash on every platform:
 #   - Linux: native build + full test suite, plus the x86_64 payload release
 #   - Windows: mingw-w64 cross build (x86_64 + i686) + functional test under
-#     wine, exactly like a local "make release-windows"
+#     wine on Linux, AND a native Windows runner that exercises the
+#     PowerShell installer, the payload self-extraction, the registry
+#     autostart, and the library commands on the real OS
 #   - macOS: native build on a GitHub Mac runner (Apple's toolchain only
 #     runs on macOS), producing arm64, x86_64, and universal executables
 #
@@ -51,6 +53,40 @@ jobs:
           path: |
             executables/
             code/dist/
+
+  windows:
+    # Native Windows: verify the PowerShell installer and the release .exe
+    # on the real operating system (the mingw build itself runs in the
+    # linux-and-windows job above).
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install with PowerShell and verify
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./install.ps1
+          $keysmash = Join-Path $env:LOCALAPPDATA 'Programs\keysmash\keysmash.exe'
+          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\keysmash'
+          if ((([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -notcontains $installDir)) {
+            throw 'the installer did not add the install directory to the user PATH'
+          }
+          & $keysmash version | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'keysmash version failed' }
+          # 'list' exercises the payload self-extraction into %LOCALAPPDATA%.
+          & $keysmash list | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'keysmash list failed' }
+          & $keysmash select 'Deep Thock' | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'keysmash select failed' }
+          & $keysmash volume 65 | Write-Host
+          & $keysmash volume | Write-Host
+          & $keysmash autostart on | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'keysmash autostart on failed' }
+          & $keysmash autostart off | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'keysmash autostart off failed' }
+          & $keysmash status | Write-Host
+          if ($LASTEXITCODE -ne 3) { throw 'status should report stopped with exit code 3' }
 
   macos:
     runs-on: macos-14

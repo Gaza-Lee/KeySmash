@@ -79,11 +79,17 @@ The same single-file executables live in
 [`executables/windows/`](executables/windows/) and
 [`executables/macos/`](executables/macos/):
 
-- **Windows** (Windows 7 and newer): run
-  `keysmash-2.0.0-windows-x86_64.exe run` from a Command Prompt, or run
-  `sh install.sh` from a Git Bash checkout and it installs itself as
-  `~/.local/bin/keysmash.exe`. Sounds unpack to `%LOCALAPPDATA%\keysmash`;
-  `autostart on` uses the registry.
+- **Windows** (Windows 7 and newer): one command in PowerShell —
+
+  ```powershell
+  iwr https://raw.githubusercontent.com/Gaza-Lee/KeySmash/main/install.ps1 -UseBasicParsing | iex
+  ```
+
+  It installs to `%LOCALAPPDATA%\Programs\keysmash` and adds that folder to
+  your PATH. Git Bash users can `sh install.sh` instead, or simply run the
+  downloaded `keysmash-2.0.0-windows-x86_64.exe run` from a Command Prompt.
+  Sounds unpack to `%LOCALAPPDATA%\keysmash`; `autostart on` uses the
+  registry.
 - **macOS**: run `./keysmash-2.0.0-macos-universal run` after `chmod +x`,
   or `sh install.sh` from a checkout (it picks Apple Silicon, Intel, or the
   universal file). Approve keysmash once under System Settings → Privacy &
