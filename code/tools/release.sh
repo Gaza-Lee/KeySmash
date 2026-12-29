@@ -71,8 +71,6 @@ finalize()
     raw=$2
     final="$OUT/keysmash-$VERSION-linux-$arch"
     "$CODE/tools/mkpayload" "$raw" "$final" "$PACKS_ROOT" $PACK_LIST
-    (cd "$(dirname -- "$final")" &&
-        sha256sum "$(basename -- "$final")" >"$(basename -- "$final").sha256")
     if [ "$arch" = "$(host_arch)" ]; then
         smoke_test "$final" || return 1
     fi
@@ -169,7 +167,8 @@ build_container()
 }
 
 # Same as build_container but as root, for images that need a package
-# installed first. The copied-out binary is chowned back to this user.
+# installed first (passed as $extra, run before the build steps). The
+# copied-out binary is chowned back to this user.
 build_container_root()
 {
     arch=$1
@@ -190,12 +189,9 @@ build_container_root()
     rm -f "$WORK/keysmash-raw"
     docker run --rm --platform "$platform" \
         -v "$ROOT:/src:ro" -v "$WORK:/out" -w /tmp \
-        "$image" sh -c "$extra"'
+        "$image" sh -c '
         set -e
-        apt-get update -o Acquire::Check-Valid-Until=false >/dev/null 2>&1 ||
-            { echo "deb http://archive.debian.org/debian bullseye main" > /etc/apt/sources.list
-              apt-get update -o Acquire::Check-Valid-Until=false >/dev/null 2>&1; }
-        apt-get install -y --no-install-recommends gcc make libc6-dev >/dev/null
+        '"$extra"'
         mkdir -p /tmp/build
         cp -a /src/code /tmp/build/code
         cp -a /src/packs /tmp/build/packs
@@ -211,6 +207,18 @@ build_container_root()
         return 1
     fi
 }
+
+# Debian bullseye is past end of life: its packages only exist on
+# archive.debian.org. libx11-dev provides X11/Xlib.h, which the tree does
+# not vendor (only the XRecord extension headers are vendored).
+BULLSEYE_PREPARE='
+echo "deb http://archive.debian.org/debian bullseye main" > /etc/apt/sources.list
+apt-get update -o Acquire::Check-Valid-Until=false >/dev/null 2>&1
+apt-get install -y --no-install-recommends gcc make libc6-dev libx11-dev >/dev/null'
+
+BOOKWORM_PREPARE='
+apt-get update >/dev/null 2>&1
+apt-get install -y --no-install-recommends gcc make libc6-dev libx11-dev >/dev/null'
 
 failures=0
 
@@ -228,12 +236,12 @@ else
     failures=$((failures + 1))
 fi
 
-echo "==> linux-armv7: building in debian:bullseye (glibc 2.31)"
-if build_container_root armv7 linux/arm/v7 debian:bullseye ""; then
+echo "==> linux-armv7: building in debian:bullseye from archive.debian.org (glibc 2.31)"
+if build_container_root armv7 linux/arm/v7 debian:bullseye "$BULLSEYE_PREPARE"; then
     finalize armv7 "$WORK/keysmash-raw" || failures=$((failures + 1))
 else
     echo "==> linux-armv7: retrying with debian:bookworm (glibc 2.36)"
-    if build_container_root armv7 linux/arm/v7 debian:bookworm ""; then
+    if build_container_root armv7 linux/arm/v7 debian:bookworm "$BOOKWORM_PREPARE"; then
         finalize armv7 "$WORK/keysmash-raw" || failures=$((failures + 1))
     else
         failures=$((failures + 1))

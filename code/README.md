@@ -18,7 +18,7 @@ executable.
 | --- | --- |
 | `keysmash-2.0.0-linux-x86_64` | PCs and laptops (Intel/AMD), glibc 2.17+ (2014 and newer) |
 | `keysmash-2.0.0-linux-arm64` | Raspberry Pi 3/4/5 with a 64-bit OS, other ARM64 machines, glibc 2.17+ |
-| `keysmash-2.0.0-linux-armv7` | Raspberry Pi 2/3/4/5 with a 32-bit OS, other ARM boards, glibc 2.31+ |
+| `keysmash-2.0.0-linux-armv7` | Raspberry Pi 2/3/4/5 with a 32-bit OS, other ARM boards, glibc 2.36+ (Raspberry Pi OS Bookworm, 2023, and newer) |
 
 Pick the file for your machine, then:
 
