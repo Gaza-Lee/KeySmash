@@ -28,6 +28,19 @@ The `build.yml` workflow in `.github/workflows/` does the same on GitHub's
 macOS runners and attaches the files to every push, so the executables
 appear here automatically.
 
+## Install from the terminal
+
+One command, no compiler, no Xcode needed:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Gaza-Lee/KeySmash/main/install.sh | sh
+```
+
+It checks your Mac's CPU (Apple Silicon, Intel, or the universal file as a
+fallback), downloads the matching executable, installs it as
+`~/.local/bin/keysmash`, clears the quarantine attribute, verifies it runs,
+and prints how to put `~/.local/bin` on your PATH.
+
 ## Use
 
 Pick the file for your Mac, make it executable, and run it:

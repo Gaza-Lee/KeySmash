@@ -413,11 +413,13 @@ int control_autostart(int enable, char *error, size_t error_size)
 
 void control_remove_program(void)
 {
-    const char *home = getenv("HOME");
     char executable[KEYSMASH_PATH_MAX];
-    char install_dir[KEYSMASH_PATH_MAX];
-    char install_path[KEYSMASH_PATH_MAX];
-    size_t dir_length;
+    const char *home = getenv("HOME");
+    /* Conventional install locations in the order install.sh and Mac users
+     * actually use: ~/.local/bin (the installer), ~/bin, /usr/local/bin. */
+    const char *const home_dirs[2] = {"/.local/bin", "/bin"};
+    const char *const system_dirs[1] = {"/usr/local/bin"};
+    size_t i;
 
     if (platform_self_path(executable, sizeof(executable)) != 0) {
         (void)printf("No installed program to remove.\n");
@@ -427,40 +429,58 @@ void control_remove_program(void)
         (void)printf("No installed program to remove (running from %s)\n", executable);
         return;
     }
-    /* Conventional install locations: ~/bin, /usr/local/bin, ~/.local/bin.
-     * A build inside the source tree is left alone, exactly like Linux. */
-    if (snprintf(install_dir, sizeof(install_dir), "%s/bin", home) >=
-            (int)sizeof(install_dir) ||
-        snprintf(install_path, sizeof(install_path), "%s/keysmash", install_dir) >=
-            (int)sizeof(install_path)) {
-        (void)printf("No installed program to remove (running from %s)\n", executable);
-        return;
-    }
-    dir_length = strlen(install_dir);
-    if (strncmp(executable, install_dir, dir_length) == 0 &&
-        executable[dir_length] == '/' && executable[dir_length + 1] != '\0') {
-        if (unlink(executable) == 0) {
-            (void)printf("Removed the program (%s)\n", executable);
-        } else {
-            (void)fprintf(stderr, "keysmash: cannot remove %s: %s\n", executable,
-                          strerror(errno));
-        }
-        return;
-    }
-    if (strncmp(executable, "/usr/local/bin/", strlen("/usr/local/bin/")) == 0 ||
-        access(install_path, F_OK) == 0) {
-        const char *target = strncmp(executable, "/usr/local/bin/",
-                                     strlen("/usr/local/bin/")) == 0
-                                 ? executable
-                                 : install_path;
+    for (i = 0; i < sizeof(home_dirs) / sizeof(home_dirs[0]); ++i) {
+        char install_dir[KEYSMASH_PATH_MAX];
+        size_t dir_length;
 
-        if (unlink(target) == 0) {
-            (void)printf("Removed the program (%s)\n", target);
-        } else {
-            (void)fprintf(stderr, "keysmash: cannot remove %s: %s\n", target,
-                          strerror(errno));
+        if (snprintf(install_dir, sizeof(install_dir), "%s%s", home, home_dirs[i]) >=
+            (int)sizeof(install_dir)) {
+            continue;
         }
-        return;
+        dir_length = strlen(install_dir);
+        if (strncmp(executable, install_dir, dir_length) == 0 &&
+            executable[dir_length] == '/' && executable[dir_length + 1] != '\0') {
+            if (unlink(executable) == 0) {
+                (void)printf("Removed the program (%s)\n", executable);
+            } else {
+                (void)fprintf(stderr, "keysmash: cannot remove %s: %s\n", executable,
+                              strerror(errno));
+            }
+            return;
+        }
+    }
+    for (i = 0; i < sizeof(system_dirs) / sizeof(system_dirs[0]); ++i) {
+        size_t dir_length = strlen(system_dirs[i]);
+
+        if (strncmp(executable, system_dirs[i], dir_length) == 0 &&
+            executable[dir_length] == '/' && executable[dir_length + 1] != '\0') {
+            if (unlink(executable) == 0) {
+                (void)printf("Removed the program (%s)\n", executable);
+            } else {
+                (void)fprintf(stderr, "keysmash: cannot remove %s: %s\n", executable,
+                              strerror(errno));
+            }
+            return;
+        }
+    }
+    /* Not running from a conventional location; remove an installed copy if
+     * one exists, otherwise leave source-tree builds alone. */
+    for (i = 0; i < sizeof(home_dirs) / sizeof(home_dirs[0]); ++i) {
+        char install_path[KEYSMASH_PATH_MAX];
+
+        if (snprintf(install_path, sizeof(install_path), "%s%s/keysmash", home,
+                     home_dirs[i]) >= (int)sizeof(install_path)) {
+            continue;
+        }
+        if (access(install_path, F_OK) == 0) {
+            if (unlink(install_path) == 0) {
+                (void)printf("Removed the program (%s)\n", install_path);
+            } else {
+                (void)fprintf(stderr, "keysmash: cannot remove %s: %s\n", install_path,
+                              strerror(errno));
+            }
+            return;
+        }
     }
     (void)printf("No installed program to remove (running from %s)\n", executable);
 }

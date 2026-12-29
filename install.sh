@@ -184,7 +184,13 @@ printf '    %s\n' "$output"
 step "Installed: $DEST ($chosen)"
 case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
-    *) echo "Note: ~/.local/bin is not in your PATH. Add it to run 'keysmash' as a command." ;;
+    *)
+        echo "Note: ~/.local/bin is not in your PATH. Add it to run 'keysmash' as a command."
+        if [ "$os" = macos ]; then
+            echo "      Add this line to ~/.zshrc (or ~/.bashrc), then open a new terminal:"
+            echo "          export PATH=\"\$HOME/.local/bin:\$PATH\""
+        fi
+        ;;
 esac
 if [ "$os" = macos ]; then
     echo "Note: the first 'keysmash run' asks macOS to allow keyboard input (System Settings -> Privacy & Security -> Input Monitoring)."

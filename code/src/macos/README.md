@@ -42,9 +42,13 @@ so the close-on-exec flag is set with `fcntl`).
 
 Sounds and the unpacked built-in packs live in
 `~/Library/Application Support/keysmash`, settings in
-`~/Library/Preferences/keysmash`. The executable locates itself through
+`~/Library/Preferences/keysmash`. An explicitly set `XDG_DATA_HOME` or
+`XDG_CONFIG_HOME` is honored the same way as on Linux — the test suite
+isolates through them, and users who set them expect them to be respected;
+`~/Library` remains the default. The executable locates itself through
 `_NSGetExecutablePath` + `realpath`, so renaming or moving the file is
-fine.
+fine. Uninstall removes the program from the conventional locations
+(`~/.local/bin`, `~/bin`, `/usr/local/bin`) but never from a source tree.
 
 ## Build
 

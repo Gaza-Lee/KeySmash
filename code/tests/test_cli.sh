@@ -248,7 +248,10 @@ expect_contains "keysmash is stopped" "$TMP/out"
 expect_contains "keysmash was not running" "$TMP/out"
 "$BIN" autostart on >"$TMP/out" 2>"$TMP/err"
 expect_contains "Autostart enabled." "$TMP/out"
-grep -F ' start' "$KEYSMASH_AUTOSTART_FILE" >/dev/null || fail "autostart entry missing start"
+# The autostart entry must run 'start': a word match covers the Linux
+# .desktop ("...keysmash\" start") and the macOS LaunchAgent plist
+# (<string>start</string>) alike.
+grep -qw start "$KEYSMASH_AUTOSTART_FILE" >/dev/null || fail "autostart entry missing start"
 "$BIN" autostart off >"$TMP/out" 2>"$TMP/err"
 expect_contains "Autostart disabled." "$TMP/out"
 [ ! -e "$KEYSMASH_AUTOSTART_FILE" ] || fail "autostart file still exists"

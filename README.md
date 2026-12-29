@@ -90,10 +90,15 @@ The same single-file executables live in
   downloaded `keysmash-2.0.0-windows-x86_64.exe run` from a Command Prompt.
   Sounds unpack to `%LOCALAPPDATA%\keysmash`; `autostart on` uses the
   registry.
-- **macOS**: run `./keysmash-2.0.0-macos-universal run` after `chmod +x`,
-  or `sh install.sh` from a checkout (it picks Apple Silicon, Intel, or the
-  universal file). Approve keysmash once under System Settings → Privacy &
-  Security → Input Monitoring so it can hear the keyboard.
+- **macOS**: one command from anywhere —
+
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/Gaza-Lee/KeySmash/main/install.sh | sh
+  ```
+
+  (or `sh install.sh` from a checkout — it picks Apple Silicon, Intel, or
+  the universal file). Approve keysmash once under System Settings →
+  Privacy & Security → Input Monitoring so it can hear the keyboard.
 
 Everyday commands (`start`, `stop`, `select`, `volume`, `import`,
 `autostart`, `uninstall`, …) are identical on all three platforms; only the

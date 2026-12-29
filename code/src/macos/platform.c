@@ -60,11 +60,24 @@ static int home_under(char *path, size_t size, const char *suffix)
 
 int platform_data_dir(char *path, size_t size)
 {
+    /* ~/Library is the macOS convention, but an explicitly set XDG variable
+     * is honored the same way as on Linux: the test suite isolates through
+     * it, and users who set it expect it to be respected. */
+    const char *data_home = getenv("XDG_DATA_HOME");
+
+    if (data_home != NULL && *data_home != '\0') {
+        return snprintf(path, size, "%s/keysmash", data_home) < (int)size ? 0 : -1;
+    }
     return home_under(path, size, "/Library/Application Support/keysmash");
 }
 
 int platform_config_dir(char *path, size_t size)
 {
+    const char *config_home = getenv("XDG_CONFIG_HOME");
+
+    if (config_home != NULL && *config_home != '\0') {
+        return snprintf(path, size, "%s/keysmash", config_home) < (int)size ? 0 : -1;
+    }
     return home_under(path, size, "/Library/Preferences/keysmash");
 }
 
