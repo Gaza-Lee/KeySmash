@@ -1,0 +1,6 @@
+/* Embeds keysmash.manifest into the executable so Windows 10 1903 and newer
+ * run keysmash on the UTF-8 code page: every path the program handles is
+ * UTF-8, and the ANSI Win32/CRT calls used throughout accept it unchanged.
+ * 1 is the resource id; 24 is RT_MANIFEST. */
+
+1 24 "keysmash.manifest"

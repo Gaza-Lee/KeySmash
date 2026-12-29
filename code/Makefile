@@ -4,12 +4,13 @@
 #   make test                  run the test suite (Linux host)
 #   make install               install to $(PREFIX) (defaults to ~/.local)
 #   make release               Linux release executables (Docker, old glibc)
-#   make release-local         this machine only, into dist/ (no Docker)
+#   make release-windows       Windows .exe releases (mingw-w64 cross build)
 #
-# The OS is detected from uname; every backend lives in src/<os> behind the
-# interfaces in src/common. Objects are compiled into build/$(KEYSMASH_OS)/
-# so several platforms can be built from one tree without stepping on each
-# other.
+# Cross builds from Linux: make KEYSMASH_OS=windows CROSS=x86_64-w64-mingw32-
+# On Windows hosts use MSYS2/mingw32-make with KEYSMASH_OS=windows.
+#
+# Objects are compiled into build/$(KEYSMASH_OS)/ so several platforms can be
+# built from one tree without stepping on each other.
 
 CC ?= cc
 PREFIX ?= $(HOME)/.local
@@ -19,14 +20,30 @@ HOSTCC ?= cc
 UNAME_S := $(shell uname -s 2>/dev/null || echo Unknown)
 ifeq ($(UNAME_S),Linux)
   DEFAULT_OS := linux
+else ifeq ($(findstring MINGW,$(UNAME_S)),MINGW)
+  DEFAULT_OS := windows
+else ifeq ($(findstring MSYS,$(UNAME_S)),MSYS)
+  DEFAULT_OS := windows
 else
   DEFAULT_OS := linux
 endif
 
 KEYSMASH_OS ?= $(DEFAULT_OS)
+ifdef CROSS
+  ifeq ($(findstring w64-mingw32,$(CROSS)),w64-mingw32)
+    KEYSMASH_OS := windows
+  endif
+endif
 
 BUILDDIR = build/$(KEYSMASH_OS)
-BINARY := keysmash
+
+# The mingw driver appends .exe to extension-less outputs, so the Windows
+# binary simply is keysmash.exe; Linux uses the plain name.
+ifeq ($(KEYSMASH_OS),windows)
+  BINARY := keysmash.exe
+else
+  BINARY := keysmash
+endif
 CPPFLAGS += -DNDEBUG
 CPPFLAGS += -Isrc -Isrc/common -Ithird_party -Ithird_party/x11
 CFLAGS ?= -Os
@@ -39,8 +56,6 @@ COMMON_SOURCES = src/main.c src/common/audio.c src/common/pack.c \
 	src/common/library.c src/common/payload.c
 BACKEND = src/$(KEYSMASH_OS)
 BACKEND_SOURCES = $(BACKEND)/platform.c $(BACKEND)/input.c $(BACKEND)/control.c
-# Set by the Windows backend; empty elsewhere.
-RESOURCE_OBJECT =
 
 ifeq ($(KEYSMASH_OS),linux)
   CPPFLAGS += -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L -D_FILE_OFFSET_BITS=64
@@ -49,8 +64,23 @@ ifeq ($(KEYSMASH_OS),linux)
   LDFLAGS += -Wl,-z,noseparate-code
   LDLIBS += -lpthread -lm -ldl
   TESTS_AVAILABLE := 1
+else ifeq ($(KEYSMASH_OS),windows)
+  # mingw-w64; CROSS can be x86_64-w64-mingw32- or i686-w64-mingw32-
+  ifdef CROSS
+    CC := $(CROSS)gcc
+    WINDRES := $(CROSS)windres
+    STRIP_TOOL := $(CROSS)strip
+  else
+    WINDRES := windres
+    STRIP_TOOL := strip
+  endif
+  CPPFLAGS += -D_WIN32_WINNT=0x0601
+  CFLAGS += -std=gnu11
+  LDFLAGS += -flto=auto -static -Wl,--gc-sections
+  LDLIBS += -lole32 -lwinmm -ladvapi32
+  RESOURCE_OBJECT = $(BUILDDIR)/windows/keysmash_res.o
 else
-  $(error unsupported KEYSMASH_OS "$(KEYSMASH_OS)"; only linux is currently supported)
+  $(error unsupported KEYSMASH_OS "$(KEYSMASH_OS)"; use linux or windows)
 endif
 
 OBJECTS = $(COMMON_SOURCES:src/%.c=$(BUILDDIR)/%.o) \
@@ -84,7 +114,7 @@ install:
 endif
 
 .PHONY: all clean strip test test-input test-live install uninstall \
-	release release-local \
+	release release-local release-windows \
 	_all_real _install_real _install_prepare _install_binary _install_docs
 
 _all_real: $(BINARY)
@@ -99,6 +129,9 @@ $(BUILDDIR)/third_party/miniaudio.o: CFLAGS = -Os -DNDEBUG -std=c99 -w -fPIE -fl
 	-ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables \
 	-fno-unwind-tables -fno-ident
 $(BUILDDIR)/third_party/miniaudio.o: third_party/miniaudio.h third_party/stb_vorbis.c
+
+$(BUILDDIR)/windows/keysmash_res.o: src/windows/keysmash.rc src/windows/keysmash.manifest
+	$(call runstep,Compiling $<,$(WINDRES) -I src/windows -O coff -o $@ $<)
 
 $(BUILDDIR)/%.o: src/%.c
 	@mkdir -p $(dir $@)
@@ -139,22 +172,40 @@ $(BUILDDIR)/tests/test_input: $(BUILDDIR)/tests/test_input.o $(BUILDDIR)/linux/i
 test-input: $(BUILDDIR)/tests/test_input
 	$(Q)$(BUILDDIR)/tests/test_input
 
+else
+
+test:
+	@echo "make test: the host test suite runs on Linux; for Windows use tools/test-windows.sh"
+	@exit 1
+
+test-input:
+	@echo "make test-input: X11 input injection is a Linux-only test"
+	@exit 1
+
 endif
 
 # Optional: requires a working audio device and X11/evdev keyboard input.
 test-live: $(BINARY)
 	$(Q)./tests/test_live.sh
 
-# Self-contained release executables: the program plus every built-in sound
-# pack inside one native file (needs Docker; see tools/release.sh).
+# Self-contained release executables for every supported architecture.
+# Linux needs Docker (old-glibc images); Windows cross-builds with mingw-w64
+# from any Linux host.
 release: tools/mkpayload
 	$(Q)sh tools/release.sh
 
 release-local: keysmash tools/mkpayload
 	$(Q)sh tools/release.sh --local
 
+release-windows: tools/mkpayload
+	$(Q)sh tools/release-windows.sh
+
 strip: $(BINARY)
+ifeq ($(KEYSMASH_OS),windows)
+	$(Q)$(STRIP_TOOL) --strip-unneeded $(BINARY)
+else
 	$(Q)strip --strip-unneeded $(BINARY)
+endif
 
 _install_prepare: $(BINARY)
 	$(call runstep,Preparing install directories,rm -rf "$(DESTDIR)$(PREFIX)/share/keysmash/packs" "$(DESTDIR)$(PREFIX)/share/keysmash/pack")
@@ -178,8 +229,8 @@ uninstall:
 	rmdir $(DESTDIR)$(PREFIX)/share/keysmash 2>/dev/null || true
 
 clean:
-	rm -f keysmash tools/mkpayload
+	rm -f keysmash keysmash.exe tools/mkpayload
 	rm -rf build tests/tmp_* tests/runtime tests/autostart tests/stage tests/sanitize \
-		tests/keysmash_sanitize tests/*.log dist
+		tests/keysmash_sanitize tests/*.log dist tools/mingw-dist
 
 -include $(DEPS) $(TEST_DEPS)

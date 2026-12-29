@@ -11,8 +11,14 @@
 #define MA_NO_CUSTOM
 #define MA_NO_NULL
 
-/* Vorbis is optional in miniaudio; include the pinned decoder explicitly. */
+/* Vorbis is optional in miniaudio; include the pinned decoder explicitly.
+ * stb_vorbis defines single-letter macros (L, C, R) for its channel table;
+ * Windows headers declare identifiers with those names, so drop the macros
+ * again immediately or every later declaration expands into garbage. */
 #include "stb_vorbis.c"
+#undef L
+#undef C
+#undef R
 
 #define MINIAUDIO_IMPLEMENTATION
 #include "miniaudio.h"
