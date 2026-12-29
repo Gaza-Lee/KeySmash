@@ -1,5 +1,6 @@
 keysmash
 tools/mkpayload
+build/
 dist/
 *.o
 *.d

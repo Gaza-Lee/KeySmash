@@ -1,7 +1,8 @@
 #ifndef KEYSMASH_PACK_H
 #define KEYSMASH_PACK_H
 
-#include <linux/input.h>
+#include "keycodes.h"
+
 #include <stddef.h>
 #include <stdint.h>
 

@@ -2,6 +2,7 @@
 
 #include "audio.h"
 #include "payload.h"
+#include "platform.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -12,7 +13,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -51,14 +51,14 @@ static int ensure_directory(const char *path, char *error, size_t error_size)
     for (cursor = copy + 1; *cursor != '\0'; ++cursor) {
         if (*cursor == '/') {
             *cursor = '\0';
-            if (mkdir(copy, 0755) != 0 && errno != EEXIST) {
+            if (platform_mkdir(copy) < 0) {
                 set_error(error, error_size, "Cannot create %s: %s", copy, strerror(errno));
                 return -1;
             }
             *cursor = '/';
         }
     }
-    if (mkdir(copy, 0755) != 0 && errno != EEXIST) {
+    if (platform_mkdir(copy) < 0) {
         set_error(error, error_size, "Cannot create %s: %s", copy, strerror(errno));
         return -1;
     }
@@ -68,59 +68,35 @@ static int ensure_directory(const char *path, char *error, size_t error_size)
 static int data_root(char *path, size_t path_size, char *error, size_t error_size)
 {
     const char *environment = getenv("KEYSMASH_DATA_DIR");
-    const char *base;
-    const char *home;
-    int written;
 
     if (environment != NULL && *environment != '\0') {
-        written = snprintf(path, path_size, "%s", environment);
-    } else {
-        base = getenv("XDG_DATA_HOME");
-        if (base != NULL && *base != '\0') {
-            written = snprintf(path, path_size, "%s/keysmash", base);
-        } else {
-            home = getenv("HOME");
-            if (home == NULL || *home == '\0') {
-                set_error(error, error_size, "HOME is not set; cannot locate sound library");
-                return -1;
-            }
-            written = snprintf(path, path_size, "%s/.local/share/keysmash", home);
+        if (snprintf(path, path_size, "%s", environment) >= (int)path_size) {
+            set_error(error, error_size, "Sound library path is too long");
+            return -1;
         }
+        return 0;
     }
-    if (written < 0 || written >= (int)path_size) {
-        set_error(error, error_size, "Sound library path is too long");
-        return -1;
-    }
-    return 0;
+    return platform_data_dir(path, path_size) != 0
+               ? (set_error(error, error_size,
+                            "Cannot locate the sound library directory"), -1)
+               : 0;
 }
 
 static int config_root(char *path, size_t path_size, char *error, size_t error_size)
 {
     const char *environment = getenv("KEYSMASH_CONFIG_DIR");
-    const char *base;
-    const char *home;
-    int written;
 
     if (environment != NULL && *environment != '\0') {
-        written = snprintf(path, path_size, "%s", environment);
-    } else {
-        base = getenv("XDG_CONFIG_HOME");
-        if (base != NULL && *base != '\0') {
-            written = snprintf(path, path_size, "%s/keysmash", base);
-        } else {
-            home = getenv("HOME");
-            if (home == NULL || *home == '\0') {
-                set_error(error, error_size, "HOME is not set; cannot locate selection");
-                return -1;
-            }
-            written = snprintf(path, path_size, "%s/.config/keysmash", home);
+        if (snprintf(path, path_size, "%s", environment) >= (int)path_size) {
+            set_error(error, error_size, "Configuration path is too long");
+            return -1;
         }
+        return 0;
     }
-    if (written < 0 || written >= (int)path_size) {
-        set_error(error, error_size, "Configuration path is too long");
-        return -1;
-    }
-    return 0;
+    return platform_config_dir(path, path_size) != 0
+               ? (set_error(error, error_size,
+                            "Cannot locate the configuration directory"), -1)
+               : 0;
 }
 
 static int directory_accessible(const char *path)
@@ -163,13 +139,10 @@ static int find_builtin_root(char *path, size_t path_size, char *error,
                              size_t error_size)
 {
     const char *environment = getenv("KEYSMASH_PACKS_DIR");
-    char executable[PATH_MAX];
-    char directory[PATH_MAX];
-    char candidate[PATH_MAX];
+    char executable[KEYSMASH_PATH_MAX];
+    char directory[KEYSMASH_PATH_MAX];
+    char candidate[KEYSMASH_PATH_MAX];
     char *slash;
-    ssize_t length;
-    const char *data_home;
-    const char *home;
 
     if (environment != NULL && *environment != '\0') {
         if (snprintf(path, path_size, "%s", environment) >= (int)path_size) {
@@ -179,10 +152,11 @@ static int find_builtin_root(char *path, size_t path_size, char *error,
         return 0;
     }
 
-    length = readlink("/proc/self/exe", executable, sizeof(executable) - 1);
-    if (length > 0 && (size_t)length < sizeof(executable) - 1) {
-        executable[length] = '\0';
+    if (platform_self_path(executable, sizeof(executable)) == 0) {
         slash = strrchr(executable, '/');
+        if (slash == NULL) {
+            slash = strrchr(executable, '\\');
+        }
         if (slash != NULL) {
             *slash = '\0';
             if (snprintf(candidate, sizeof(candidate), "%s/../packs", executable) <
@@ -200,27 +174,19 @@ static int find_builtin_root(char *path, size_t path_size, char *error,
         }
     }
 
-    data_home = getenv("KEYSMASH_DATA_DIR");
-    if (data_home != NULL && *data_home != '\0') {
-        (void)snprintf(directory, sizeof(directory), "%s/packs", data_home);
-    } else {
-        data_home = getenv("XDG_DATA_HOME");
-        if (data_home != NULL && *data_home != '\0') {
-            (void)snprintf(directory, sizeof(directory), "%s/keysmash/packs", data_home);
-        } else {
-            home = getenv("HOME");
-            if (home == NULL || *home == '\0') {
-                set_error(error, error_size, "Cannot locate built-in sound packs");
-                return -1;
-            }
-            (void)snprintf(directory, sizeof(directory), "%s/.local/share/keysmash/packs",
-                           home);
-        }
-    }
     {
+        char data_home[KEYSMASH_PATH_MAX];
         char payload_error[256];
-        int payload_result = payload_ensure_extracted(directory, payload_error,
-                                                      sizeof(payload_error));
+        int payload_result;
+
+        if (data_root(data_home, sizeof(data_home), error, error_size) != 0 ||
+            snprintf(directory, sizeof(directory), "%s/packs", data_home) >=
+                (int)sizeof(directory)) {
+            set_error(error, error_size, "Cannot locate built-in sound packs");
+            return -1;
+        }
+        payload_result = payload_ensure_extracted(directory, payload_error,
+                                                  sizeof(payload_error));
 
         if (directory_has_packs(directory)) {
             if (snprintf(path, path_size, "%s", directory) >= (int)path_size) {
@@ -423,7 +389,7 @@ static void load_config_values(ConfigValues *config)
     if (selection_file(path, sizeof(path), path_error, sizeof(path_error)) != 0) {
         return;
     }
-    file = fopen(path, "r");
+    file = fopen(path, "rb");
     if (file == NULL) {
         return;
     }
@@ -488,7 +454,6 @@ static int save_config_values(const char *selected, unsigned int volume_percent,
     char temporary[4096];
     char directory[4096];
     int descriptor;
-    int written;
 
     if (selected == NULL || *selected == '\0' || strlen(selected) >= SOUND_ID_CAPACITY) {
         set_error(error, error_size, "Invalid sound ID");
@@ -508,20 +473,36 @@ static int save_config_values(const char *selected, unsigned int volume_percent,
         set_error(error, error_size, "Configuration path is too long");
         return -1;
     }
-    descriptor = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    descriptor = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | PLAT_CLOEXEC | PLAT_BINARY,
+                      0600);
     if (descriptor < 0) {
         set_error(error, error_size, "Cannot write configuration: %s",
                   strerror(errno));
         return -1;
     }
-    written = dprintf(descriptor, "selected=%s\nvolume=%u\n", selected, volume_percent);
-    if (written < 0) {
-        int saved_error = errno;
-        (void)close(descriptor);
-        set_error(error, error_size, "Cannot write configuration: %s",
-                  strerror(saved_error));
-        (void)unlink(temporary);
-        return -1;
+    {
+        char content[128];
+        int length = snprintf(content, sizeof(content), "selected=%s\nvolume=%u\n",
+                              selected, volume_percent);
+        size_t offset = 0;
+
+        while (length > 0 && offset < (size_t)length) {
+            ssize_t written = write(descriptor, content + offset, (size_t)length - offset);
+
+            if (written < 0 && errno == EINTR) {
+                continue;
+            }
+            if (written <= 0) {
+                int saved_error = errno;
+
+                (void)close(descriptor);
+                set_error(error, error_size, "Cannot write configuration: %s",
+                          strerror(saved_error));
+                (void)unlink(temporary);
+                return -1;
+            }
+            offset += (size_t)written;
+        }
     }
     if (close(descriptor) != 0) {
         set_error(error, error_size, "Cannot write configuration: %s",
@@ -529,7 +510,7 @@ static int save_config_values(const char *selected, unsigned int volume_percent,
         (void)unlink(temporary);
         return -1;
     }
-    if (rename(temporary, path) != 0) {
+    if (platform_replace_file(temporary, path) != 0) {
         set_error(error, error_size, "Cannot save configuration: %s",
                   strerror(errno));
         (void)unlink(temporary);
@@ -638,12 +619,13 @@ static int copy_file(const char *source, const char *destination, char *error,
     int output = -1;
     int result = -1;
 
-    input = open(source, O_RDONLY | O_CLOEXEC);
+    input = open(source, O_RDONLY | PLAT_CLOEXEC | PLAT_BINARY);
     if (input < 0) {
         set_error(error, error_size, "Cannot open %s: %s", source, strerror(errno));
         goto cleanup;
     }
-    output = open(destination, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+    output = open(destination, O_WRONLY | O_CREAT | O_EXCL | PLAT_CLOEXEC | PLAT_BINARY,
+                  0644);
     if (output < 0) {
         set_error(error, error_size, "Cannot copy sound: %s", strerror(errno));
         goto cleanup;
@@ -795,7 +777,7 @@ int soundlib_import(const SoundLibrary *library, const char *source_file,
                     const char *requested_name, SoundEntry *imported,
                     uint32_t *duration_ms, char *error, size_t error_size)
 {
-    char resolved_source[PATH_MAX];
+    char resolved_source[KEYSMASH_PATH_MAX];
     const char *base;
     const char *dot;
     char extension[16];
@@ -814,7 +796,8 @@ int soundlib_import(const SoundLibrary *library, const char *source_file,
     unsigned int duration = 0;
 
     memset(imported, 0, sizeof(*imported));
-    if (realpath(source_file, resolved_source) == NULL) {
+    if (platform_resolve_path(source_file, resolved_source,
+                              sizeof(resolved_source)) != 0) {
         set_error(error, error_size, "Cannot open %s: %s", source_file, strerror(errno));
         return -1;
     }
@@ -832,6 +815,9 @@ int soundlib_import(const SoundLibrary *library, const char *source_file,
         return -1;
     }
     base = strrchr(resolved_source, '/');
+    if (base == NULL) {
+        base = strrchr(resolved_source, '\\');
+    }
     base = base != NULL ? base + 1 : resolved_source;
     dot = strrchr(base, '.');
 
@@ -917,7 +903,7 @@ int soundlib_import(const SoundLibrary *library, const char *source_file,
     }
     if (snprintf(temporary_dir, sizeof(temporary_dir), "%s/.import-XXXXXX",
                  library->sounds_root) >= (int)sizeof(temporary_dir) ||
-        mkdtemp(temporary_dir) == NULL) {
+        platform_mktemp_dir(temporary_dir) != 0) {
         set_error(error, error_size, "Cannot create import directory: %s", strerror(errno));
         return -1;
     }
@@ -935,7 +921,7 @@ int soundlib_import(const SoundLibrary *library, const char *source_file,
     if (pack_load(&validation, temporary_dir, error, error_size) != 0) {
         goto fail;
     }
-    if (rename(temporary_dir, destination_dir) != 0) {
+    if (platform_replace_file(temporary_dir, destination_dir) != 0) {
         set_error(error, error_size, "Cannot install imported sound: %s", strerror(errno));
         goto fail;
     }

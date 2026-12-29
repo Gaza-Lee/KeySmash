@@ -1,5 +1,7 @@
 #include "pack.h"
 
+#include "platform.h"
+
 #define JSMN_PARENT_LINKS
 #define JSMN_STATIC
 #include "jsmn.h"
@@ -203,7 +205,7 @@ static char *read_config(const char *path, size_t *length, char *error, size_t e
     char *data = NULL;
     size_t offset = 0;
 
-    fd = open(path, O_RDONLY | O_CLOEXEC);
+    fd = open(path, O_RDONLY | PLAT_BINARY | PLAT_CLOEXEC);
     if (fd < 0) {
         set_error(error, error_size, "Cannot open %s: %s", path, strerror(errno));
         return NULL;

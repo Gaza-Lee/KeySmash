@@ -1,5 +1,7 @@
 #include "payload.h"
 
+#include "platform.h"
+
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -13,11 +15,12 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-/* A release executable is "ELF image" + "payload section" + "trailer". The
- * payload section is a sequence of records: u32 path length, path (relative,
- * slash-separated), u64 data length, data. The trailer is the last
- * PAYLOAD_TRAILER_SIZE bytes and mirrors the layout written by
- * tools/mkpayload.c. */
+/* A release executable is "native image" + "payload section" + "trailer".
+ * The payload section is a sequence of records: u32 path length, path
+ * (relative, slash-separated), u64 data length, data. The trailer is the
+ * last PAYLOAD_TRAILER_SIZE bytes and mirrors the layout written by
+ * tools/mkpayload.c. The format is identical on Linux, Windows, and macOS:
+ * trailing data after the program image is ignored by all three loaders. */
 
 #define PAYLOAD_TRAILER_SIZE 40
 #define PAYLOAD_SECTION_MAX (64u * 1024u * 1024u)
@@ -85,13 +88,14 @@ static uint64_t read_le64(const unsigned char *bytes)
     return (uint64_t)read_le32(bytes) | ((uint64_t)read_le32(bytes + 4) << 32);
 }
 
-static int pread_exact(int fd, unsigned char *buffer, size_t size, off_t offset,
+static int pread_exact(int fd, unsigned char *buffer, size_t size, long long offset,
                        char *error, size_t error_size)
 {
     size_t done = 0;
 
     while (done < size) {
-        ssize_t bytes = pread(fd, buffer + done, size - done, offset + (off_t)done);
+        ssize_t bytes = platform_pread(fd, buffer + done, size - done,
+                                       offset + (long long)done);
 
         if (bytes < 0 && errno == EINTR) {
             continue;
@@ -107,7 +111,7 @@ static int pread_exact(int fd, unsigned char *buffer, size_t size, off_t offset,
 
 /* Reads the trailer. Sets *attached to 1 when the executable carries a valid
  * payload, to 0 when it does not, and fails for a damaged payload. */
-static int trailer_read(int fd, off_t file_size, uint64_t *payload_size,
+static int trailer_read(int fd, long long file_size, uint64_t *payload_size,
                         uint64_t *file_count, uint32_t *crc, int *attached,
                         char *error, size_t error_size)
 {
@@ -115,10 +119,10 @@ static int trailer_read(int fd, off_t file_size, uint64_t *payload_size,
     uint64_t elf_size;
 
     *attached = 0;
-    if (file_size < (off_t)PAYLOAD_TRAILER_SIZE) {
+    if (file_size < (long long)PAYLOAD_TRAILER_SIZE) {
         return 0;
     }
-    if (pread_exact(fd, trailer, sizeof(trailer), file_size - (off_t)sizeof(trailer), error,
+    if (pread_exact(fd, trailer, sizeof(trailer), file_size - (long long)sizeof(trailer), error,
                     error_size) != 0) {
         return -1;
     }
@@ -152,14 +156,14 @@ static int ensure_directory(const char *path, char *error, size_t error_size)
     for (cursor = copy + 1; *cursor != '\0'; ++cursor) {
         if (*cursor == '/') {
             *cursor = '\0';
-            if (mkdir(copy, 0755) != 0 && errno != EEXIST) {
+            if (platform_mkdir(copy) < 0) {
                 set_error(error, error_size, "Cannot create %s: %s", copy, strerror(errno));
                 return -1;
             }
             *cursor = '/';
         }
     }
-    if (mkdir(copy, 0755) != 0 && errno != EEXIST) {
+    if (platform_mkdir(copy) < 0) {
         set_error(error, error_size, "Cannot create %s: %s", copy, strerror(errno));
         return -1;
     }
@@ -228,7 +232,6 @@ static int marker_write(const char *packs_dir, uint32_t crc, char *error, size_t
     char temporary[PAYLOAD_PATH_CAPACITY];
     char parent[PAYLOAD_PATH_CAPACITY];
     int descriptor;
-    int written;
 
     if (marker_path(path, sizeof(path), packs_dir) != 0 ||
         snprintf(parent, sizeof(parent), "%s", packs_dir) >= (int)sizeof(parent) ||
@@ -237,20 +240,35 @@ static int marker_write(const char *packs_dir, uint32_t crc, char *error, size_t
         set_error(error, error_size, "Built-in packs path is too long");
         return -1;
     }
-    descriptor = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    descriptor = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | PLAT_CLOEXEC | PLAT_BINARY,
+                      0644);
     if (descriptor < 0) {
         set_error(error, error_size, "Cannot write the built-in packs marker: %s",
                   strerror(errno));
         return -1;
     }
-    written = dprintf(descriptor, "crc32=%08x\n", crc);
-    if (written < 0 || close(descriptor) != 0) {
-        set_error(error, error_size, "Cannot write the built-in packs marker: %s",
-                  strerror(errno));
-        (void)unlink(temporary);
-        return -1;
+    {
+        char line[32];
+        int length = snprintf(line, sizeof(line), "crc32=%08x\n", crc);
+        size_t offset = 0;
+
+        while (length > 0 && offset < (size_t)length) {
+            ssize_t written = write(descriptor, line + offset, (size_t)length - offset);
+
+            if (written < 0 && errno == EINTR) {
+                continue;
+            }
+            if (written <= 0) {
+                set_error(error, error_size, "Cannot write the built-in packs marker: %s",
+                          strerror(errno));
+                (void)close(descriptor);
+                (void)unlink(temporary);
+                return -1;
+            }
+            offset += (size_t)written;
+        }
     }
-    if (rename(temporary, path) != 0) {
+    if (close(descriptor) != 0 || platform_replace_file(temporary, path) != 0) {
         set_error(error, error_size, "Cannot save the built-in packs marker: %s",
                   strerror(errno));
         (void)unlink(temporary);
@@ -332,7 +350,8 @@ static int extract_record(const char *packs_dir, const unsigned char *path,
             return -1;
         }
     }
-    descriptor = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    descriptor = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | PLAT_CLOEXEC | PLAT_BINARY,
+                      0644);
     if (descriptor < 0) {
         set_error(error, error_size, "Cannot write %s: %s", target, strerror(errno));
         return -1;
@@ -351,7 +370,7 @@ static int extract_record(const char *packs_dir, const unsigned char *path,
         }
         offset += (size_t)written;
     }
-    if (close(descriptor) != 0 || rename(temporary, target) != 0) {
+    if (close(descriptor) != 0 || platform_replace_file(temporary, target) != 0) {
         set_error(error, error_size, "Cannot install %s: %s", target, strerror(errno));
         (void)unlink(temporary);
         return -1;
@@ -536,6 +555,7 @@ cleanup:
 
 int payload_ensure_extracted(const char *packs_dir, char *error, size_t error_size)
 {
+    char self_path[KEYSMASH_PATH_MAX];
     int fd = -1;
     struct stat status;
     uint64_t payload_size = 0;
@@ -550,7 +570,11 @@ int payload_ensure_extracted(const char *packs_dir, char *error, size_t error_si
         set_error(error, error_size, "Invalid sound packs path");
         return PAYLOAD_ERROR;
     }
-    fd = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
+    if (platform_self_path(self_path, sizeof(self_path)) != 0) {
+        /* The executable cannot be located; behave like no payload. */
+        return PAYLOAD_ABSENT;
+    }
+    fd = open(self_path, O_RDONLY | PLAT_CLOEXEC | PLAT_BINARY);
     if (fd < 0) {
         /* The executable cannot be inspected; behave like no payload. */
         return PAYLOAD_ABSENT;
@@ -559,8 +583,8 @@ int payload_ensure_extracted(const char *packs_dir, char *error, size_t error_si
         (void)close(fd);
         return PAYLOAD_ABSENT;
     }
-    if (trailer_read(fd, status.st_size, &payload_size, &file_count, &crc, &attached, error,
-                     error_size) != 0) {
+    if (trailer_read(fd, (long long)status.st_size, &payload_size, &file_count, &crc, &attached,
+                     error, error_size) != 0) {
         goto cleanup;
     }
     if (!attached) {
@@ -588,7 +612,8 @@ int payload_ensure_extracted(const char *packs_dir, char *error, size_t error_si
         goto cleanup;
     }
     if (pread_exact(fd, section, (size_t)payload_size,
-                    status.st_size - (off_t)PAYLOAD_TRAILER_SIZE - (off_t)payload_size,
+                    (long long)status.st_size - (long long)PAYLOAD_TRAILER_SIZE -
+                        (long long)payload_size,
                     error, error_size) != 0) {
         goto cleanup;
     }

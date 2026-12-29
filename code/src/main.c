@@ -1,28 +1,26 @@
+/* keysmash entry point and command line.
+ *
+ * This file is portable C11 and is shared by Linux, Windows, and macOS; all
+ * OS-specific behavior lives behind control.h, input.h, audio.h, and
+ * platform.h, implemented once per OS in src/linux, src/windows, and
+ * src/macos. */
+
 #include "audio.h"
 #include "control.h"
 #include "input.h"
 #include "library.h"
 #include "pack.h"
+#include "platform.h"
 
 #include <errno.h>
-#include <fcntl.h>
-#include <limits.h>
-#include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <time.h>
 #include <unistd.h>
 
 #define KEYSMASH_VERSION "2.0.0"
 #define STARTUP_MESSAGE_SIZE 512
-
-static volatile sig_atomic_t stop_requested;
-static volatile sig_atomic_t reload_requested;
-static volatile sig_atomic_t volume_reload_requested;
 
 typedef struct {
     Audio *audio;
@@ -40,48 +38,12 @@ static void set_error(char *error, size_t size, const char *format, ...)
     va_end(args);
 }
 
-static void on_signal(int signal_number)
-{
-    (void)signal_number;
-    stop_requested = 1;
-}
-
-static void on_reload_signal(int signal_number)
-{
-    (void)signal_number;
-    reload_requested = 1;
-}
-
-static void on_volume_signal(int signal_number)
-{
-    (void)signal_number;
-    volume_reload_requested = 1;
-}
-
-static void install_signal_handlers(void)
-{
-    struct sigaction action;
-
-    memset(&action, 0, sizeof(action));
-    action.sa_handler = on_signal;
-    sigemptyset(&action.sa_mask);
-    stop_requested = 0;
-    (void)sigaction(SIGINT, &action, NULL);
-    (void)sigaction(SIGTERM, &action, NULL);
-    action.sa_handler = on_reload_signal;
-    reload_requested = 0;
-    (void)sigaction(SIGUSR1, &action, NULL);
-    action.sa_handler = on_volume_signal;
-    volume_reload_requested = 0;
-    (void)sigaction(SIGWINCH, &action, NULL);
-}
-
 static char *canonical_pack(const char *path)
 {
-    char resolved[PATH_MAX];
-    char config[PATH_MAX];
+    char resolved[KEYSMASH_PATH_MAX];
+    char config[KEYSMASH_PATH_MAX];
 
-    if (realpath(path, resolved) == NULL) {
+    if (platform_resolve_path(path, resolved, sizeof(resolved)) != 0) {
         return NULL;
     }
     if (snprintf(config, sizeof(config), "%s/config.json", resolved) >=
@@ -152,6 +114,7 @@ static char *resolve_pack(const char *requested, char *error, size_t error_size)
     }
     {
         char *canonical = canonical_pack(result);
+
         free(result);
         if (canonical == NULL) {
             (void)snprintf(error, error_size,
@@ -224,7 +187,21 @@ cleanup:
 static void send_startup(int fd, const char *status, const char *message)
 {
     if (fd >= 0) {
-        (void)dprintf(fd, "%s %s\n", status, message);
+        char line[STARTUP_MESSAGE_SIZE];
+        int length = snprintf(line, sizeof(line), "%s %s\n", status, message);
+        size_t offset = 0;
+
+        while (length > 0 && offset < (size_t)length) {
+            ssize_t written = write(fd, line + offset, (size_t)length - offset);
+
+            if (written < 0 && errno == EINTR) {
+                continue;
+            }
+            if (written <= 0) {
+                break;
+            }
+            offset += (size_t)written;
+        }
         (void)close(fd);
     }
 }
@@ -238,7 +215,8 @@ static void on_key_press(void *userdata, unsigned int keycode)
     }
 }
 
-static int run_application(const char *initial_pack_dir, int test_audio, int startup_fd)
+static int run_application(const char *initial_pack_dir, int test_audio, int startup_fd,
+                           void *userdata)
 {
     SoundPack pack;
     Playback playback = {NULL};
@@ -248,7 +226,7 @@ static int run_application(const char *initial_pack_dir, int test_audio, int sta
     char audio_info[256];
     char startup_info[STARTUP_MESSAGE_SIZE];
     unsigned int current_volume;
-    int lock_fd = -1;
+    void *lock = NULL;
     int result = -1;
     int startup_sent = 0;
 
@@ -257,11 +235,17 @@ static int run_application(const char *initial_pack_dir, int test_audio, int sta
         (void)snprintf(error, sizeof(error), "Out of memory while starting keysmash");
         goto cleanup;
     }
-    install_signal_handlers();
+    (void)userdata;
+    if (control_install_handlers(error, sizeof(error)) != 0) {
+        goto cleanup;
+    }
+    if (!test_audio && startup_fd == -1) {
+        startup_fd = control_startup_fd();
+    }
     error[0] = '\0';
     if (!test_audio) {
-        lock_fd = control_lock(error, sizeof(error));
-        if (lock_fd < 0) {
+        lock = control_lock(error, sizeof(error));
+        if (lock == NULL) {
             goto cleanup;
         }
     }
@@ -276,14 +260,10 @@ static int run_application(const char *initial_pack_dir, int test_audio, int sta
     audio_describe(playback.audio, audio_info, sizeof(audio_info));
 
     if (test_audio) {
-        struct timespec remaining = {0, 600000000L};
-
         audio_play_key(playback.audio, KEY_A);
         (void)printf("%s\nAudio test: %s\n", pack.name, audio_info);
         (void)fflush(stdout);
-        while (nanosleep(&remaining, &remaining) != 0 && errno == EINTR &&
-               !stop_requested) {
-        }
+        platform_sleep_ms(600);
         result = 0;
         goto cleanup;
     }
@@ -299,13 +279,19 @@ static int run_application(const char *initial_pack_dir, int test_audio, int sta
     (void)printf("%s\nPress Ctrl+C to stop.\n", startup_info);
     (void)fflush(stdout);
 
-    while (!stop_requested) {
-        if (reload_requested) {
-            int reload_result;
+    for (;;) {
+        ControlRequest request;
 
-            reload_requested = 0;
-            reload_result = reload_audio(&playback, &pack, &active_pack_dir,
-                                         &current_volume, error, sizeof(error));
+        if (control_poll_requests(100, &request, error, sizeof(error)) != 0) {
+            goto cleanup;
+        }
+        if (request == CONTROL_REQUEST_QUIT) {
+            break;
+        }
+        if (request == CONTROL_REQUEST_RELOAD) {
+            int reload_result = reload_audio(&playback, &pack, &active_pack_dir,
+                                             &current_volume, error, sizeof(error));
+
             if (reload_result < 0) {
                 goto cleanup;
             }
@@ -316,11 +302,9 @@ static int run_application(const char *initial_pack_dir, int test_audio, int sta
                 (void)fprintf(stderr, "keysmash: could not switch sounds: %s\n", error);
             }
         }
-        if (volume_reload_requested) {
-            unsigned int volume_percent;
+        if (request == CONTROL_REQUEST_VOLUME) {
+            unsigned int volume_percent = soundlib_volume_percent();
 
-            volume_reload_requested = 0;
-            volume_percent = soundlib_volume_percent();
             if (volume_percent != current_volume) {
                 current_volume = volume_percent;
                 audio_set_volume_percent(playback.audio, current_volume);
@@ -349,98 +333,8 @@ cleanup:
     input_close(input);
     audio_close(playback.audio);
     free(active_pack_dir);
-    if (lock_fd >= 0) {
-        (void)close(lock_fd);
-    }
+    control_release(lock);
     return result;
-}
-
-static int start_instance(const char *pack_dir)
-{
-    char error[512];
-    pid_t existing = -1;
-    ControlState state = control_status(&existing, error, sizeof(error));
-    int descriptors[2];
-    pid_t child;
-
-    if (state == CONTROL_ERROR) {
-        (void)fprintf(stderr, "keysmash: %s\n", error);
-        return -1;
-    }
-    if (state == CONTROL_RUNNING) {
-        (void)printf("keysmash is already running (pid %ld)\n", (long)existing);
-        return 0;
-    }
-    if (pipe2(descriptors, O_CLOEXEC) != 0) {
-        (void)fprintf(stderr, "keysmash: cannot create startup pipe: %s\n",
-                      strerror(errno));
-        return -1;
-    }
-    child = fork();
-    if (child < 0) {
-        (void)fprintf(stderr, "keysmash: cannot fork: %s\n", strerror(errno));
-        (void)close(descriptors[0]);
-        (void)close(descriptors[1]);
-        return -1;
-    }
-    if (child == 0) {
-        int null_fd;
-        int result;
-
-        (void)close(descriptors[0]);
-        if (setsid() < 0) {
-            (void)dprintf(descriptors[1], "ERR Cannot detach: %s\n", strerror(errno));
-            _exit(1);
-        }
-        null_fd = open("/dev/null", O_RDWR | O_CLOEXEC);
-        if (null_fd >= 0) {
-            (void)dup2(null_fd, STDIN_FILENO);
-            (void)dup2(null_fd, STDOUT_FILENO);
-            (void)dup2(null_fd, STDERR_FILENO);
-            if (null_fd > STDERR_FILENO) {
-                (void)close(null_fd);
-            }
-        }
-        result = run_application(pack_dir, 0, descriptors[1]);
-        free((char *)pack_dir);
-        _exit(result == 0 ? 0 : 1);
-    }
-
-    (void)close(descriptors[1]);
-    {
-        char message[STARTUP_MESSAGE_SIZE];
-        size_t used = 0;
-        int status = 0;
-
-        while (used + 1 < sizeof(message)) {
-            ssize_t bytes = read(descriptors[0], message + used,
-                                 sizeof(message) - used - 1);
-            if (bytes < 0 && errno == EINTR) {
-                continue;
-            }
-            if (bytes <= 0) {
-                break;
-            }
-            used += (size_t)bytes;
-            if (memchr(message, '\n', used) != NULL) {
-                break;
-            }
-        }
-        message[used] = '\0';
-        (void)close(descriptors[0]);
-        message[strcspn(message, "\r\n")] = '\0';
-        if (strncmp(message, "OK ", 3) == 0) {
-            (void)printf("keysmash started (pid %ld)\n%s\n", (long)child, message + 3);
-            return 0;
-        }
-        if (strncmp(message, "ERR ", 4) == 0) {
-            (void)fprintf(stderr, "keysmash: %s\n", message + 4);
-        } else {
-            (void)fprintf(stderr, "keysmash: background process exited during startup\n");
-        }
-        (void)waitpid(child, &status, 0);
-        return -1;
-    }
 }
 
 static int scan_library(SoundLibrary **out)
@@ -626,60 +520,11 @@ static int command_remove(const char *query)
     return 0;
 }
 
-/* Removes the installed program, never a build in the source tree: either the
- * running copy itself when it lives in ~/.local/bin, or the conventional
- * ~/.local/bin/keysmash when running from elsewhere. */
-static void remove_program(void)
-{
-    const char *home = getenv("HOME");
-    char executable[PATH_MAX];
-    char install_dir[PATH_MAX];
-    char install_path[PATH_MAX];
-    size_t dir_length;
-    ssize_t length;
-
-    length = readlink("/proc/self/exe", executable, sizeof(executable) - 1);
-    if (length <= 0 || (size_t)length >= sizeof(executable) - 1) {
-        (void)printf("No installed program to remove.\n");
-        return;
-    }
-    executable[length] = '\0';
-    if (home == NULL || *home == '\0' ||
-        snprintf(install_dir, sizeof(install_dir), "%s/.local/bin", home) >=
-            (int)sizeof(install_dir) ||
-        snprintf(install_path, sizeof(install_path), "%s/keysmash", install_dir) >=
-            (int)sizeof(install_path)) {
-        (void)printf("No installed program to remove (running from %s)\n", executable);
-        return;
-    }
-    dir_length = strlen(install_dir);
-    if (strncmp(executable, install_dir, dir_length) == 0 &&
-        executable[dir_length] == '/' && executable[dir_length + 1] != '\0') {
-        if (unlink(executable) == 0) {
-            (void)printf("Removed the program (%s)\n", executable);
-        } else {
-            (void)fprintf(stderr, "keysmash: cannot remove %s: %s\n", executable,
-                          strerror(errno));
-        }
-        return;
-    }
-    if (access(install_path, F_OK) == 0) {
-        if (unlink(install_path) == 0) {
-            (void)printf("Removed the program (%s)\n", install_path);
-        } else {
-            (void)fprintf(stderr, "keysmash: cannot remove %s: %s\n", install_path,
-                          strerror(errno));
-        }
-        return;
-    }
-    (void)printf("No installed program to remove (running from %s)\n", executable);
-}
-
 static int command_uninstall(void)
 {
     char error[512];
-    char data_dir[4096];
-    char config_dir[4096];
+    char data_dir[KEYSMASH_PATH_MAX];
+    char config_dir[KEYSMASH_PATH_MAX];
     int stopped;
 
     stopped = control_stop(error, sizeof(error));
@@ -716,7 +561,7 @@ static int command_uninstall(void)
     } else {
         (void)printf("No settings to remove.\n");
     }
-    remove_program();
+    control_remove_program();
     (void)printf("keysmash uninstalled.\n");
     return 0;
 }
@@ -859,7 +704,7 @@ int main(int argc, char **argv)
     }
 
     if (strcmp(command, "status") == 0) {
-        pid_t pid = -1;
+        unsigned long pid = 0;
         ControlState state = control_status(&pid, error, sizeof(error));
 
         if (state == CONTROL_ERROR) {
@@ -867,7 +712,7 @@ int main(int argc, char **argv)
             return 1;
         }
         if (state == CONTROL_RUNNING) {
-            (void)printf("keysmash is running (pid %ld)\n", (long)pid);
+            (void)printf("keysmash is running (pid %lu)\n", pid);
             return 0;
         }
         (void)printf("keysmash is stopped\n");
@@ -895,19 +740,21 @@ int main(int argc, char **argv)
         return 1;
     }
     if (strcmp(command, "run") == 0) {
-        result = run_application(pack_dir, 0, -1);
+        result = run_application(pack_dir, 0, -1, NULL);
     } else if (strcmp(command, "test") == 0) {
-        result = run_application(pack_dir, 1, -1);
+        result = run_application(pack_dir, 1, -1, NULL);
     } else {
         if (strcmp(command, "restart") == 0) {
             int stopped = control_stop(error, sizeof(error));
+
             if (stopped < 0) {
                 (void)fprintf(stderr, "keysmash: %s\n", error);
                 free(pack_dir);
                 return 1;
             }
         }
-        result = start_instance(pack_dir);
+        result = control_spawn_background(pack_dir, run_application, NULL, error,
+                                          sizeof(error));
     }
     free(pack_dir);
     return result == 0 ? 0 : 1;
