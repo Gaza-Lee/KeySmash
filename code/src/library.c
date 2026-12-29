@@ -987,3 +987,18 @@ int soundlib_remove(const SoundLibrary *library, const char *query,
     }
     return 0;
 }
+
+int soundlib_data_dir(char *path, size_t path_size, char *error, size_t error_size)
+{
+    return data_root(path, path_size, error, error_size);
+}
+
+int soundlib_config_dir(char *path, size_t path_size, char *error, size_t error_size)
+{
+    return config_root(path, path_size, error, error_size);
+}
+
+int soundlib_remove_tree(const char *path, char *error, size_t error_size)
+{
+    return remove_tree(path, error, error_size);
+}

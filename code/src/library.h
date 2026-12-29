@@ -31,6 +31,12 @@ typedef struct {
 int soundlib_scan(SoundLibrary *library, char *error, size_t error_size);
 const SoundEntry *soundlib_find(const SoundLibrary *library, const char *query);
 const SoundEntry *soundlib_find_id(const SoundLibrary *library, const char *id);
+/* Storage locations: the data dir holds packs/ and sounds/ (imported), the
+   config dir holds the selection and volume. */
+int soundlib_data_dir(char *path, size_t path_size, char *error, size_t error_size);
+int soundlib_config_dir(char *path, size_t path_size, char *error, size_t error_size);
+/* Recursively remove a directory tree and everything in it. */
+int soundlib_remove_tree(const char *path, char *error, size_t error_size);
 
 /* Selected ID, falling back to the default (or the first entry) when unset/missing. */
 int soundlib_selected_id(const SoundLibrary *library, char id[SOUND_ID_CAPACITY],

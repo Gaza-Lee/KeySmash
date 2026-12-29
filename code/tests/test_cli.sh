@@ -253,4 +253,27 @@ grep -F ' start' "$KEYSMASH_AUTOSTART_FILE" >/dev/null || fail "autostart entry 
 expect_contains "Autostart disabled." "$TMP/out"
 [ ! -e "$KEYSMASH_AUTOSTART_FILE" ] || fail "autostart file still exists"
 
+# Uninstall: one command removes sounds, settings, autostart, and the
+# installed program; running it again stays clean.
+"$BIN" volume 34 >"$TMP/out" 2>"$TMP/err"
+"$BIN" autostart on >"$TMP/out" 2>"$TMP/err"
+mkdir -p "$XDG_DATA_HOME/keysmash/sounds" "$TMP/home/.local/bin"
+cp "$BIN" "$TMP/home/.local/bin/keysmash"
+HOME="$TMP/home" "$TMP/home/.local/bin/keysmash" uninstall >"$TMP/out" 2>"$TMP/err" ||
+    fail "uninstall failed"
+expect_contains "keysmash was not running" "$TMP/out"
+expect_contains "Autostart disabled." "$TMP/out"
+expect_contains "Removed sounds ($XDG_DATA_HOME/keysmash)" "$TMP/out"
+expect_contains "Removed settings ($XDG_CONFIG_HOME/keysmash)" "$TMP/out"
+expect_contains "Removed the program ($TMP/home/.local/bin/keysmash)" "$TMP/out"
+expect_contains "keysmash uninstalled." "$TMP/out"
+[ ! -e "$XDG_DATA_HOME/keysmash" ] || fail "sounds remain after uninstall"
+[ ! -e "$XDG_CONFIG_HOME/keysmash" ] || fail "settings remain after uninstall"
+[ ! -e "$TMP/home/.local/bin/keysmash" ] || fail "program remains after uninstall"
+[ ! -e "$KEYSMASH_AUTOSTART_FILE" ] || fail "autostart remains after uninstall"
+HOME="$TMP/home" "$BIN" uninstall >"$TMP/out" 2>"$TMP/err" || fail "second uninstall failed"
+expect_contains "No sounds to remove." "$TMP/out"
+expect_contains "No settings to remove." "$TMP/out"
+expect_contains "No installed program to remove" "$TMP/out"
+
 echo "CLI and sound library tests OK"

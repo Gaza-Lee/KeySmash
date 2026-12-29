@@ -111,14 +111,15 @@ build commands, run `make V=1 install`.
 ### Uninstall
 
 ```bash
-keysmash stop
-keysmash autostart off
-cd code
-make uninstall
+keysmash uninstall
 ```
 
-`make uninstall` removes the executable and bundled packs. Your imported sounds and
-configuration are kept.
+One command: it stops the running instance, removes the login autostart
+entry, the sounds (`~/.local/share/keysmash`), the settings
+(`~/.config/keysmash`), and the installed program (`~/.local/bin/keysmash`).
+Nothing is kept. To remove only the executable and the bundled packs while
+keeping imported sounds and configuration, run `make uninstall` from the
+`code` directory instead.
 
 ## Everyday use
 
@@ -170,6 +171,7 @@ keysmash stop                    # stop the background process
 | `keysmash import FILE [--name NAME]` | Import a WAV, OGG, MP3, or FLAC sound |
 | `keysmash remove NAME` | Remove an imported sound by name or ID |
 | `keysmash autostart on\|off` | Create or remove the login autostart entry |
+| `keysmash uninstall` | Stop keysmash and remove sounds, settings, autostart, and the installed program |
 | `keysmash version` | Print the version |
 
 ## Sounds

@@ -626,6 +626,101 @@ static int command_remove(const char *query)
     return 0;
 }
 
+/* Removes the installed program, never a build in the source tree: either the
+ * running copy itself when it lives in ~/.local/bin, or the conventional
+ * ~/.local/bin/keysmash when running from elsewhere. */
+static void remove_program(void)
+{
+    const char *home = getenv("HOME");
+    char executable[PATH_MAX];
+    char install_dir[PATH_MAX];
+    char install_path[PATH_MAX];
+    size_t dir_length;
+    ssize_t length;
+
+    length = readlink("/proc/self/exe", executable, sizeof(executable) - 1);
+    if (length <= 0 || (size_t)length >= sizeof(executable) - 1) {
+        (void)printf("No installed program to remove.\n");
+        return;
+    }
+    executable[length] = '\0';
+    if (home == NULL || *home == '\0' ||
+        snprintf(install_dir, sizeof(install_dir), "%s/.local/bin", home) >=
+            (int)sizeof(install_dir) ||
+        snprintf(install_path, sizeof(install_path), "%s/keysmash", install_dir) >=
+            (int)sizeof(install_path)) {
+        (void)printf("No installed program to remove (running from %s)\n", executable);
+        return;
+    }
+    dir_length = strlen(install_dir);
+    if (strncmp(executable, install_dir, dir_length) == 0 &&
+        executable[dir_length] == '/' && executable[dir_length + 1] != '\0') {
+        if (unlink(executable) == 0) {
+            (void)printf("Removed the program (%s)\n", executable);
+        } else {
+            (void)fprintf(stderr, "keysmash: cannot remove %s: %s\n", executable,
+                          strerror(errno));
+        }
+        return;
+    }
+    if (access(install_path, F_OK) == 0) {
+        if (unlink(install_path) == 0) {
+            (void)printf("Removed the program (%s)\n", install_path);
+        } else {
+            (void)fprintf(stderr, "keysmash: cannot remove %s: %s\n", install_path,
+                          strerror(errno));
+        }
+        return;
+    }
+    (void)printf("No installed program to remove (running from %s)\n", executable);
+}
+
+static int command_uninstall(void)
+{
+    char error[512];
+    char data_dir[4096];
+    char config_dir[4096];
+    int stopped;
+
+    stopped = control_stop(error, sizeof(error));
+    if (stopped < 0) {
+        (void)fprintf(stderr, "keysmash: %s\n", error);
+        return 1;
+    }
+    (void)printf(stopped == 0 ? "keysmash stopped\n" : "keysmash was not running\n");
+    if (control_autostart(0, error, sizeof(error)) != 0) {
+        (void)fprintf(stderr, "keysmash: %s\n", error);
+        return 1;
+    }
+    (void)printf("Autostart disabled.\n");
+    if (soundlib_data_dir(data_dir, sizeof(data_dir), error, sizeof(error)) != 0 ||
+        soundlib_config_dir(config_dir, sizeof(config_dir), error, sizeof(error)) != 0) {
+        (void)fprintf(stderr, "keysmash: %s\n", error);
+        return 1;
+    }
+    if (access(data_dir, F_OK) == 0) {
+        if (soundlib_remove_tree(data_dir, error, sizeof(error)) != 0) {
+            (void)fprintf(stderr, "keysmash: %s\n", error);
+            return 1;
+        }
+        (void)printf("Removed sounds (%s)\n", data_dir);
+    } else {
+        (void)printf("No sounds to remove.\n");
+    }
+    if (access(config_dir, F_OK) == 0) {
+        if (soundlib_remove_tree(config_dir, error, sizeof(error)) != 0) {
+            (void)fprintf(stderr, "keysmash: %s\n", error);
+            return 1;
+        }
+        (void)printf("Removed settings (%s)\n", config_dir);
+    } else {
+        (void)printf("No settings to remove.\n");
+    }
+    remove_program();
+    (void)printf("keysmash uninstalled.\n");
+    return 0;
+}
+
 static void print_usage(FILE *stream)
 {
     (void)fprintf(stream,
@@ -644,6 +739,8 @@ static void print_usage(FILE *stream)
                   "  import FILE [--name NAME]  Import a WAV, OGG, MP3, or FLAC sound\n"
                   "  remove NAME      Remove an imported sound\n"
                   "  autostart on|off Enable or disable login autostart\n"
+                  "  uninstall        Stop keysmash and remove its sounds,\n"
+                  "                   settings, autostart, and program\n"
                   "  version          Print the version\n"
                   "\n"
                   "run, start, restart, and test also accept --pack DIR.\n"
@@ -687,6 +784,13 @@ int main(int argc, char **argv)
         }
         (void)printf("Autostart %s.\n", enable ? "enabled" : "disabled");
         return 0;
+    }
+    if (strcmp(command, "uninstall") == 0) {
+        if (argc != 2) {
+            (void)fprintf(stderr, "Usage: keysmash uninstall\n");
+            return 2;
+        }
+        return command_uninstall();
     }
     if (strcmp(command, "list") == 0) {
         if (argc != 2) {
