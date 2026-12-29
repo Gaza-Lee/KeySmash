@@ -1,10 +1,11 @@
 # keysmash: one native executable per OS, built from OS-grouped sources.
 #
 #   make                       build ./keysmash for this machine's OS
-#   make test                  run the test suite (Linux host)
+#   make test                  run the test suite (Linux/macOS hosts)
 #   make install               install to $(PREFIX) (defaults to ~/.local)
 #   make release               Linux release executables (Docker, old glibc)
 #   make release-windows       Windows .exe releases (mingw-w64 cross build)
+#   make release-macos         macOS release executables (run on a Mac)
 #
 # Cross builds from Linux: make KEYSMASH_OS=windows CROSS=x86_64-w64-mingw32-
 # On Windows hosts use MSYS2/mingw32-make with KEYSMASH_OS=windows.
@@ -20,6 +21,8 @@ HOSTCC ?= cc
 UNAME_S := $(shell uname -s 2>/dev/null || echo Unknown)
 ifeq ($(UNAME_S),Linux)
   DEFAULT_OS := linux
+else ifeq ($(UNAME_S),Darwin)
+  DEFAULT_OS := macos
 else ifeq ($(findstring MINGW,$(UNAME_S)),MINGW)
   DEFAULT_OS := windows
 else ifeq ($(findstring MSYS,$(UNAME_S)),MSYS)
@@ -38,7 +41,7 @@ endif
 BUILDDIR = build/$(KEYSMASH_OS)
 
 # The mingw driver appends .exe to extension-less outputs, so the Windows
-# binary simply is keysmash.exe; Linux uses the plain name.
+# binary simply is keysmash.exe; Linux and macOS use the plain name.
 ifeq ($(KEYSMASH_OS),windows)
   BINARY := keysmash.exe
 else
@@ -64,6 +67,12 @@ ifeq ($(KEYSMASH_OS),linux)
   LDFLAGS += -Wl,-z,noseparate-code
   LDLIBS += -lpthread -lm -ldl
   TESTS_AVAILABLE := 1
+else ifeq ($(KEYSMASH_OS),macos)
+  CPPFLAGS += -D_DARWIN_C_SOURCE
+  LDFLAGS += -flto=auto -Wl,-dead_strip
+  LDLIBS += -framework CoreFoundation -framework CoreGraphics -framework Carbon
+  LDLIBS += -framework CoreAudio -framework AudioToolbox
+  TESTS_AVAILABLE := 1
 else ifeq ($(KEYSMASH_OS),windows)
   # mingw-w64; CROSS can be x86_64-w64-mingw32- or i686-w64-mingw32-
   ifdef CROSS
@@ -80,7 +89,7 @@ else ifeq ($(KEYSMASH_OS),windows)
   LDLIBS += -lole32 -lwinmm -ladvapi32
   RESOURCE_OBJECT = $(BUILDDIR)/windows/keysmash_res.o
 else
-  $(error unsupported KEYSMASH_OS "$(KEYSMASH_OS)"; use linux or windows)
+  $(error unsupported KEYSMASH_OS "$(KEYSMASH_OS)"; use linux, macos, or windows)
 endif
 
 OBJECTS = $(COMMON_SOURCES:src/%.c=$(BUILDDIR)/%.o) \
@@ -114,7 +123,7 @@ install:
 endif
 
 .PHONY: all clean strip test test-input test-live install uninstall \
-	release release-local release-windows \
+	release release-local release-windows release-macos release-all \
 	_all_real _install_real _install_prepare _install_binary _install_docs
 
 _all_real: $(BINARY)
@@ -175,7 +184,7 @@ test-input: $(BUILDDIR)/tests/test_input
 else
 
 test:
-	@echo "make test: the host test suite runs on Linux; for Windows use tools/test-windows.sh"
+	@echo "make test: the host test suite runs on Linux and macOS; for Windows use tools/test-windows.sh"
 	@exit 1
 
 test-input:
@@ -190,7 +199,7 @@ test-live: $(BINARY)
 
 # Self-contained release executables for every supported architecture.
 # Linux needs Docker (old-glibc images); Windows cross-builds with mingw-w64
-# from any Linux host.
+# from any Linux host; macOS must run on a Mac (Apple toolchain).
 release: tools/mkpayload
 	$(Q)sh tools/release.sh
 
@@ -199,6 +208,12 @@ release-local: keysmash tools/mkpayload
 
 release-windows: tools/mkpayload
 	$(Q)sh tools/release-windows.sh
+
+release-macos: tools/mkpayload
+	$(Q)sh tools/release-macos.sh
+
+release-all: release release-windows
+	$(Q)echo "release-all: macOS executables are built on a Mac with 'make release-macos'"
 
 strip: $(BINARY)
 ifeq ($(KEYSMASH_OS),windows)
