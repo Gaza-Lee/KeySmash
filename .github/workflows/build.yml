@@ -12,6 +12,10 @@ name: build
 #
 # The executables land in executables/<os>/ and are attached as artifacts;
 # merge them into the repository for a release.
+#
+# This repository uses the SHA-256 object format, so checkout must be v6.0.3
+# or newer (v7 here); older actions/checkout versions always init SHA-1 and
+# fail with "couldn't find remote ref".
 
 on:
   push:
@@ -21,7 +25,7 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install toolchain
         run: |
@@ -42,7 +46,7 @@ jobs:
   windows-cross:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install toolchains
         run: |
@@ -73,7 +77,7 @@ jobs:
     # on the real operating system.
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install with PowerShell and verify
         shell: pwsh
@@ -104,7 +108,7 @@ jobs:
   macos:
     runs-on: macos-14
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: macOS build, test suite, and release executables
         run: make -C code release-macos
