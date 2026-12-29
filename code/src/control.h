@@ -1,5 +1,5 @@
-#ifndef KEYSOUND_CONTROL_H
-#define KEYSOUND_CONTROL_H
+#ifndef KEYSMASH_CONTROL_H
+#define KEYSMASH_CONTROL_H
 
 #include <stddef.h>
 #include <sys/types.h>

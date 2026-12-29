@@ -1,4 +1,4 @@
-/* Keep only the decoder and playback features used by keysound. */
+/* Keep only the decoder and playback features used by keysmash. */
 #define MA_NO_ENGINE
 #define MA_NO_NODE_GRAPH
 #define MA_NO_RESOURCE_MANAGER

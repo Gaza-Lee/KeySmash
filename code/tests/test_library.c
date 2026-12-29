@@ -137,11 +137,11 @@ int main(void)
     }
     (void)snprintf(data_dir, sizeof(data_dir), "%s/data", root);
     (void)snprintf(config_dir, sizeof(config_dir), "%s/config", root);
-    CHECK(setenv("KEYSOUND_PACKS_DIR", pack_root, 1) == 0);
+    CHECK(setenv("KEYSMASH_PACKS_DIR", pack_root, 1) == 0);
     CHECK(setenv("XDG_DATA_HOME", data_dir, 1) == 0);
     CHECK(setenv("XDG_CONFIG_HOME", config_dir, 1) == 0);
-    CHECK(unsetenv("KEYSOUND_DATA_DIR") == 0);
-    CHECK(unsetenv("KEYSOUND_CONFIG_DIR") == 0);
+    CHECK(unsetenv("KEYSMASH_DATA_DIR") == 0);
+    CHECK(unsetenv("KEYSMASH_CONFIG_DIR") == 0);
 
     library = malloc(sizeof(*library));
     CHECK(library != NULL);
@@ -185,7 +185,7 @@ int main(void)
     CHECK(soundlib_save_selected("deep-thock", error, sizeof(error)) == 0);
     CHECK(soundlib_selected_id(library, selected, error, sizeof(error)) == 0);
     CHECK(strcmp(selected, "deep-thock") == 0);
-    (void)snprintf(selected_path, sizeof(selected_path), "%s/keysound/config",
+    (void)snprintf(selected_path, sizeof(selected_path), "%s/keysmash/config",
                    config_dir);
     file = fopen(selected_path, "r");
     CHECK(file != NULL);
@@ -224,7 +224,7 @@ int main(void)
     CHECK(strcmp(imported.name, "My Keys") == 0);
     CHECK(imported.built_in == 0);
     CHECK(duration_ms == 1000);
-    (void)snprintf(imported_dir, sizeof(imported_dir), "%s/keysound/sounds/my-keys",
+    (void)snprintf(imported_dir, sizeof(imported_dir), "%s/keysmash/sounds/my-keys",
                    data_dir);
     CHECK(access(imported_dir, F_OK) == 0);
     (void)snprintf(file_text, sizeof(file_text), "%s/config.json", imported_dir);

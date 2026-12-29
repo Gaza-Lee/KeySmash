@@ -1,8 +1,8 @@
 #!/bin/sh
 # Record one completed step and redraw the shared single-line progress bar.
 label=$1
-directory=${KEYSOUND_PROGRESS_DIR:?}
-total=${KEYSOUND_PROGRESS_TOTAL:?}
+directory=${KEYSMASH_PROGRESS_DIR:?}
+total=${KEYSMASH_PROGRESS_TOTAL:?}
 
 lock="$directory/lock"
 while ! mkdir "$lock" 2>/dev/null; do
@@ -36,7 +36,7 @@ done
 
 rmdir "$lock"
 
-if [ "${KEYSOUND_PROGRESS_TTY:-0}" = 1 ]; then
+if [ "${KEYSMASH_PROGRESS_TTY:-0}" = 1 ]; then
     printf '\r[%s] %3d%% (%2d/%2d) %-36.36s' "$bar" "$percent" "$count" "$total" "$label"
 elif [ "$count" -eq "$total" ]; then
     printf '[%s] %3d%% (%d/%d) %s\n' "$bar" "$percent" "$count" "$total" "$label"

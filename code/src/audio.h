@@ -1,5 +1,5 @@
-#ifndef KEYSOUND_AUDIO_H
-#define KEYSOUND_AUDIO_H
+#ifndef KEYSMASH_AUDIO_H
+#define KEYSMASH_AUDIO_H
 
 #include "pack.h"
 

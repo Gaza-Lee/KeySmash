@@ -1,6 +1,7 @@
 #include "library.h"
 
 #include "audio.h"
+#include "payload.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -66,7 +67,7 @@ static int ensure_directory(const char *path, char *error, size_t error_size)
 
 static int data_root(char *path, size_t path_size, char *error, size_t error_size)
 {
-    const char *environment = getenv("KEYSOUND_DATA_DIR");
+    const char *environment = getenv("KEYSMASH_DATA_DIR");
     const char *base;
     const char *home;
     int written;
@@ -76,14 +77,14 @@ static int data_root(char *path, size_t path_size, char *error, size_t error_siz
     } else {
         base = getenv("XDG_DATA_HOME");
         if (base != NULL && *base != '\0') {
-            written = snprintf(path, path_size, "%s/keysound", base);
+            written = snprintf(path, path_size, "%s/keysmash", base);
         } else {
             home = getenv("HOME");
             if (home == NULL || *home == '\0') {
                 set_error(error, error_size, "HOME is not set; cannot locate sound library");
                 return -1;
             }
-            written = snprintf(path, path_size, "%s/.local/share/keysound", home);
+            written = snprintf(path, path_size, "%s/.local/share/keysmash", home);
         }
     }
     if (written < 0 || written >= (int)path_size) {
@@ -95,7 +96,7 @@ static int data_root(char *path, size_t path_size, char *error, size_t error_siz
 
 static int config_root(char *path, size_t path_size, char *error, size_t error_size)
 {
-    const char *environment = getenv("KEYSOUND_CONFIG_DIR");
+    const char *environment = getenv("KEYSMASH_CONFIG_DIR");
     const char *base;
     const char *home;
     int written;
@@ -105,14 +106,14 @@ static int config_root(char *path, size_t path_size, char *error, size_t error_s
     } else {
         base = getenv("XDG_CONFIG_HOME");
         if (base != NULL && *base != '\0') {
-            written = snprintf(path, path_size, "%s/keysound", base);
+            written = snprintf(path, path_size, "%s/keysmash", base);
         } else {
             home = getenv("HOME");
             if (home == NULL || *home == '\0') {
                 set_error(error, error_size, "HOME is not set; cannot locate selection");
                 return -1;
             }
-            written = snprintf(path, path_size, "%s/.config/keysound", home);
+            written = snprintf(path, path_size, "%s/.config/keysmash", home);
         }
     }
     if (written < 0 || written >= (int)path_size) {
@@ -133,10 +134,35 @@ static int directory_accessible(const char *path)
     return 1;
 }
 
+static int directory_has_packs(const char *path)
+{
+    DIR *directory = opendir(path);
+    struct dirent *item;
+    struct stat status;
+    char child[4096];
+    int found = 0;
+
+    if (directory == NULL) {
+        return 0;
+    }
+    while (!found && (item = readdir(directory)) != NULL) {
+        if (item->d_name[0] == '.' ||
+            snprintf(child, sizeof(child), "%s/%s", path, item->d_name) >=
+                (int)sizeof(child)) {
+            continue;
+        }
+        if (stat(child, &status) == 0 && S_ISDIR(status.st_mode)) {
+            found = 1;
+        }
+    }
+    (void)closedir(directory);
+    return found;
+}
+
 static int find_builtin_root(char *path, size_t path_size, char *error,
                              size_t error_size)
 {
-    const char *environment = getenv("KEYSOUND_PACKS_DIR");
+    const char *environment = getenv("KEYSMASH_PACKS_DIR");
     char executable[PATH_MAX];
     char directory[PATH_MAX];
     char candidate[PATH_MAX];
@@ -147,7 +173,7 @@ static int find_builtin_root(char *path, size_t path_size, char *error,
 
     if (environment != NULL && *environment != '\0') {
         if (snprintf(path, path_size, "%s", environment) >= (int)path_size) {
-            set_error(error, error_size, "KEYSOUND_PACKS_DIR is too long");
+            set_error(error, error_size, "KEYSMASH_PACKS_DIR is too long");
             return -1;
         }
         return 0;
@@ -165,7 +191,7 @@ static int find_builtin_root(char *path, size_t path_size, char *error,
                 snprintf(path, path_size, "%s", candidate) < (int)path_size) {
                 return 0;
             }
-            if (snprintf(candidate, sizeof(candidate), "%s/../share/keysound/packs",
+            if (snprintf(candidate, sizeof(candidate), "%s/../share/keysmash/packs",
                          executable) < (int)sizeof(candidate) &&
                 directory_accessible(candidate) &&
                 snprintf(path, path_size, "%s", candidate) < (int)path_size) {
@@ -174,16 +200,39 @@ static int find_builtin_root(char *path, size_t path_size, char *error,
         }
     }
 
-    data_home = getenv("XDG_DATA_HOME");
+    data_home = getenv("KEYSMASH_DATA_DIR");
     if (data_home != NULL && *data_home != '\0') {
-        (void)snprintf(directory, sizeof(directory), "%s/keysound/packs", data_home);
+        (void)snprintf(directory, sizeof(directory), "%s/packs", data_home);
     } else {
-        home = getenv("HOME");
-        if (home == NULL || *home == '\0') {
-            set_error(error, error_size, "Cannot locate built-in sound packs");
+        data_home = getenv("XDG_DATA_HOME");
+        if (data_home != NULL && *data_home != '\0') {
+            (void)snprintf(directory, sizeof(directory), "%s/keysmash/packs", data_home);
+        } else {
+            home = getenv("HOME");
+            if (home == NULL || *home == '\0') {
+                set_error(error, error_size, "Cannot locate built-in sound packs");
+                return -1;
+            }
+            (void)snprintf(directory, sizeof(directory), "%s/.local/share/keysmash/packs",
+                           home);
+        }
+    }
+    {
+        char payload_error[256];
+        int payload_result = payload_ensure_extracted(directory, payload_error,
+                                                      sizeof(payload_error));
+
+        if (directory_has_packs(directory)) {
+            if (snprintf(path, path_size, "%s", directory) >= (int)path_size) {
+                set_error(error, error_size, "Built-in packs path is too long");
+                return -1;
+            }
+            return 0;
+        }
+        if (payload_result == PAYLOAD_ERROR) {
+            set_error(error, error_size, "%s", payload_error);
             return -1;
         }
-        (void)snprintf(directory, sizeof(directory), "%s/.local/share/keysound/packs", home);
     }
     if (directory_accessible(directory)) {
         if (snprintf(path, path_size, "%s", directory) >= (int)path_size) {
@@ -192,7 +241,7 @@ static int find_builtin_root(char *path, size_t path_size, char *error,
         }
         return 0;
     }
-    set_error(error, error_size, "Cannot find the built-in packs directory (set KEYSOUND_PACKS_DIR)");
+    set_error(error, error_size, "Cannot find the built-in packs directory (set KEYSMASH_PACKS_DIR)");
     return -1;
 }
 

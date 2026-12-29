@@ -17,7 +17,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define KEYSOUND_VERSION "2.0.0"
+#define KEYSMASH_VERSION "2.0.0"
 #define STARTUP_MESSAGE_SIZE 512
 
 static volatile sig_atomic_t stop_requested;
@@ -137,7 +137,7 @@ static char *resolve_pack(const char *requested, char *error, size_t error_size)
     char *result;
 
     if (environment == NULL || *environment == '\0') {
-        environment = getenv("KEYSOUND_PACK");
+        environment = getenv("KEYSMASH_PACK");
     }
     if (environment != NULL && *environment != '\0') {
         result = canonical_pack(environment);
@@ -254,7 +254,7 @@ static int run_application(const char *initial_pack_dir, int test_audio, int sta
 
     active_pack_dir = strdup(initial_pack_dir);
     if (active_pack_dir == NULL) {
-        (void)snprintf(error, sizeof(error), "Out of memory while starting keysound");
+        (void)snprintf(error, sizeof(error), "Out of memory while starting keysmash");
         goto cleanup;
     }
     install_signal_handlers();
@@ -313,7 +313,7 @@ static int run_application(const char *initial_pack_dir, int test_audio, int sta
                 (void)printf("Switched to %s\n", pack.name);
                 (void)fflush(stdout);
             } else {
-                (void)fprintf(stderr, "keysound: could not switch sounds: %s\n", error);
+                (void)fprintf(stderr, "keysmash: could not switch sounds: %s\n", error);
             }
         }
         if (volume_reload_requested) {
@@ -339,9 +339,9 @@ cleanup:
     if (result != 0 && !startup_sent) {
         send_startup(startup_fd, "ERR", error);
         startup_fd = -1;
-        (void)fprintf(stderr, "keysound: %s\n", error);
+        (void)fprintf(stderr, "keysmash: %s\n", error);
     } else if (result != 0) {
-        (void)fprintf(stderr, "keysound: %s\n", error);
+        (void)fprintf(stderr, "keysmash: %s\n", error);
     }
     if (startup_fd >= 0) {
         (void)close(startup_fd);
@@ -364,21 +364,21 @@ static int start_instance(const char *pack_dir)
     pid_t child;
 
     if (state == CONTROL_ERROR) {
-        (void)fprintf(stderr, "keysound: %s\n", error);
+        (void)fprintf(stderr, "keysmash: %s\n", error);
         return -1;
     }
     if (state == CONTROL_RUNNING) {
-        (void)printf("keysound is already running (pid %ld)\n", (long)existing);
+        (void)printf("keysmash is already running (pid %ld)\n", (long)existing);
         return 0;
     }
     if (pipe2(descriptors, O_CLOEXEC) != 0) {
-        (void)fprintf(stderr, "keysound: cannot create startup pipe: %s\n",
+        (void)fprintf(stderr, "keysmash: cannot create startup pipe: %s\n",
                       strerror(errno));
         return -1;
     }
     child = fork();
     if (child < 0) {
-        (void)fprintf(stderr, "keysound: cannot fork: %s\n", strerror(errno));
+        (void)fprintf(stderr, "keysmash: cannot fork: %s\n", strerror(errno));
         (void)close(descriptors[0]);
         (void)close(descriptors[1]);
         return -1;
@@ -430,13 +430,13 @@ static int start_instance(const char *pack_dir)
         (void)close(descriptors[0]);
         message[strcspn(message, "\r\n")] = '\0';
         if (strncmp(message, "OK ", 3) == 0) {
-            (void)printf("keysound started (pid %ld)\n%s\n", (long)child, message + 3);
+            (void)printf("keysmash started (pid %ld)\n%s\n", (long)child, message + 3);
             return 0;
         }
         if (strncmp(message, "ERR ", 4) == 0) {
-            (void)fprintf(stderr, "keysound: %s\n", message + 4);
+            (void)fprintf(stderr, "keysmash: %s\n", message + 4);
         } else {
-            (void)fprintf(stderr, "keysound: background process exited during startup\n");
+            (void)fprintf(stderr, "keysmash: background process exited during startup\n");
         }
         (void)waitpid(child, &status, 0);
         return -1;
@@ -449,11 +449,11 @@ static int scan_library(SoundLibrary **out)
     char error[512];
 
     if (library == NULL) {
-        (void)fprintf(stderr, "keysound: out of memory while loading the sound library\n");
+        (void)fprintf(stderr, "keysmash: out of memory while loading the sound library\n");
         return -1;
     }
     if (soundlib_scan(library, error, sizeof(error)) != 0) {
-        (void)fprintf(stderr, "keysound: %s\n", error);
+        (void)fprintf(stderr, "keysmash: %s\n", error);
         free(library);
         return -1;
     }
@@ -472,7 +472,7 @@ static int command_list(void)
         return 1;
     }
     if (soundlib_selected_id(library, selected, error, sizeof(error)) != 0) {
-        (void)fprintf(stderr, "keysound: %s\n", error);
+        (void)fprintf(stderr, "keysmash: %s\n", error);
         free(library);
         return 1;
     }
@@ -494,11 +494,11 @@ static void notify_running_reload(int report)
     int running = 0;
 
     if (control_request_reload(&running, error, sizeof(error)) != 0) {
-        (void)fprintf(stderr, "keysound: sound saved, but %s\n", error);
+        (void)fprintf(stderr, "keysmash: sound saved, but %s\n", error);
         return;
     }
     if (running && report) {
-        (void)printf("Running keysound will switch to it.\n");
+        (void)printf("Running keysmash will switch to it.\n");
     }
 }
 
@@ -508,11 +508,11 @@ static void notify_running_volume(int report)
     int running = 0;
 
     if (control_request_volume(&running, error, sizeof(error)) != 0) {
-        (void)fprintf(stderr, "keysound: volume saved, but %s\n", error);
+        (void)fprintf(stderr, "keysmash: volume saved, but %s\n", error);
         return;
     }
     if (running && report) {
-        (void)printf("Running keysound will use the new volume.\n");
+        (void)printf("Running keysmash will use the new volume.\n");
     }
 }
 
@@ -527,12 +527,12 @@ static int command_volume(const char *argument)
     }
     if (soundlib_parse_volume(argument, &percent) != 0) {
         (void)fprintf(stderr,
-                      "keysound: invalid volume \"%s\"; use a whole number from 0 to %u\n",
+                      "keysmash: invalid volume \"%s\"; use a whole number from 0 to %u\n",
                       argument, SOUND_MAX_VOLUME_PERCENT);
         return 2;
     }
     if (soundlib_save_volume_percent(percent, error, sizeof(error)) != 0) {
-        (void)fprintf(stderr, "keysound: %s\n", error);
+        (void)fprintf(stderr, "keysmash: %s\n", error);
         return 1;
     }
     (void)printf("Volume set to %u%%.\n", percent);
@@ -551,13 +551,13 @@ static int command_select(const char *query)
     }
     entry = soundlib_find(library, query);
     if (entry == NULL) {
-        (void)fprintf(stderr, "keysound: no sound matches \"%s\"; run 'keysound list'\n",
+        (void)fprintf(stderr, "keysmash: no sound matches \"%s\"; run 'keysmash list'\n",
                       query);
         free(library);
         return 1;
     }
     if (soundlib_save_selected(entry->id, error, sizeof(error)) != 0) {
-        (void)fprintf(stderr, "keysound: %s\n", error);
+        (void)fprintf(stderr, "keysmash: %s\n", error);
         free(library);
         return 1;
     }
@@ -579,13 +579,13 @@ static int command_import(const char *file, const char *name)
     }
     if (soundlib_import(library, file, name, &imported, &duration_ms, error,
                         sizeof(error)) != 0) {
-        (void)fprintf(stderr, "keysound: %s\n", error);
+        (void)fprintf(stderr, "keysmash: %s\n", error);
         free(library);
         return 1;
     }
     (void)printf("Imported \"%s\" (%s, %u ms).\n", imported.name, imported.id,
                  duration_ms);
-    (void)printf("Run 'keysound select %s' to use it.\n", imported.id);
+    (void)printf("Run 'keysmash select %s' to use it.\n", imported.id);
     free(library);
     return 0;
 }
@@ -605,7 +605,7 @@ static int command_remove(const char *query)
     }
     entry = soundlib_find(library, query);
     if (entry == NULL) {
-        (void)fprintf(stderr, "keysound: no sound matches \"%s\"; run 'keysound list'\n",
+        (void)fprintf(stderr, "keysmash: no sound matches \"%s\"; run 'keysmash list'\n",
                       query);
         free(library);
         return 1;
@@ -615,7 +615,7 @@ static int command_remove(const char *query)
                              sizeof(error));
     free(library);
     if (result < 0) {
-        (void)fprintf(stderr, "keysound: %s\n", error);
+        (void)fprintf(stderr, "keysmash: %s\n", error);
         return 1;
     }
     (void)printf("Removed \"%s\" (%s).\n", removed_name, removed_id);
@@ -629,14 +629,14 @@ static int command_remove(const char *query)
 static void print_usage(FILE *stream)
 {
     (void)fprintf(stream,
-                  "Usage: keysound COMMAND [OPTIONS]\n"
+                  "Usage: keysmash COMMAND [OPTIONS]\n"
                   "\n"
                   "Commands:\n"
                   "  run              Run in the foreground (Ctrl+C stops)\n"
                   "  start            Start in the background\n"
                   "  stop             Stop the background process\n"
                   "  restart          Restart the background process\n"
-                  "  status           Show whether keysound is running\n"
+                  "  status           Show whether keysmash is running\n"
                   "  test             Play the selected sound once\n"
                   "  list             List built-in and imported sounds\n"
                   "  select NAME      Select a sound and switch a running instance\n"
@@ -647,7 +647,7 @@ static void print_usage(FILE *stream)
                   "  version          Print the version\n"
                   "\n"
                   "run, start, restart, and test also accept --pack DIR.\n"
-                  "KEYSOUND_PACK may be used instead of --pack DIR.\n");
+                  "KEYSMASH_PACK may be used instead of --pack DIR.\n");
 }
 
 int main(int argc, char **argv)
@@ -670,19 +670,19 @@ int main(int argc, char **argv)
         return 0;
     }
     if (strcmp(command, "version") == 0 || strcmp(command, "--version") == 0) {
-        (void)printf("keysound %s\n", KEYSOUND_VERSION);
+        (void)printf("keysmash %s\n", KEYSMASH_VERSION);
         return 0;
     }
     if (strcmp(command, "autostart") == 0) {
         int enable;
 
         if (argc != 3 || (strcmp(argv[2], "on") != 0 && strcmp(argv[2], "off") != 0)) {
-            (void)fprintf(stderr, "Usage: keysound autostart on|off\n");
+            (void)fprintf(stderr, "Usage: keysmash autostart on|off\n");
             return 2;
         }
         enable = strcmp(argv[2], "on") == 0;
         if (control_autostart(enable, error, sizeof(error)) != 0) {
-            (void)fprintf(stderr, "keysound: %s\n", error);
+            (void)fprintf(stderr, "keysmash: %s\n", error);
             return 1;
         }
         (void)printf("Autostart %s.\n", enable ? "enabled" : "disabled");
@@ -690,28 +690,28 @@ int main(int argc, char **argv)
     }
     if (strcmp(command, "list") == 0) {
         if (argc != 2) {
-            (void)fprintf(stderr, "Usage: keysound list\n");
+            (void)fprintf(stderr, "Usage: keysmash list\n");
             return 2;
         }
         return command_list();
     }
     if (strcmp(command, "select") == 0) {
         if (argc != 3) {
-            (void)fprintf(stderr, "Usage: keysound select NAME\n");
+            (void)fprintf(stderr, "Usage: keysmash select NAME\n");
             return 2;
         }
         return command_select(argv[2]);
     }
     if (strcmp(command, "volume") == 0) {
         if (argc > 3) {
-            (void)fprintf(stderr, "Usage: keysound volume [PERCENT]\n");
+            (void)fprintf(stderr, "Usage: keysmash volume [PERCENT]\n");
             return 2;
         }
         return command_volume(argc == 3 ? argv[2] : NULL);
     }
     if (strcmp(command, "remove") == 0) {
         if (argc != 3) {
-            (void)fprintf(stderr, "Usage: keysound remove NAME\n");
+            (void)fprintf(stderr, "Usage: keysmash remove NAME\n");
             return 2;
         }
         return command_remove(argv[2]);
@@ -723,23 +723,23 @@ int main(int argc, char **argv)
         for (i = 2; i < argc; ++i) {
             if (strcmp(argv[i], "--name") == 0) {
                 if (name != NULL || i + 1 >= argc) {
-                    (void)fprintf(stderr, "Usage: keysound import FILE [--name NAME]\n");
+                    (void)fprintf(stderr, "Usage: keysmash import FILE [--name NAME]\n");
                     return 2;
                 }
                 name = argv[++i];
             } else if (argv[i][0] == '-' && argv[i][1] != '\0') {
-                (void)fprintf(stderr, "keysound: unknown option for import: %s\n",
+                (void)fprintf(stderr, "keysmash: unknown option for import: %s\n",
                               argv[i]);
                 return 2;
             } else if (file == NULL) {
                 file = argv[i];
             } else {
-                (void)fprintf(stderr, "Usage: keysound import FILE [--name NAME]\n");
+                (void)fprintf(stderr, "Usage: keysmash import FILE [--name NAME]\n");
                 return 2;
             }
         }
         if (file == NULL) {
-            (void)fprintf(stderr, "Usage: keysound import FILE [--name NAME]\n");
+            (void)fprintf(stderr, "Usage: keysmash import FILE [--name NAME]\n");
             return 2;
         }
         return command_import(file, name);
@@ -749,7 +749,7 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--pack") == 0 && i + 1 < argc && pack_argument == NULL) {
             pack_argument = argv[++i];
         } else {
-            (void)fprintf(stderr, "keysound: unknown or incomplete option: %s\n", argv[i]);
+            (void)fprintf(stderr, "keysmash: unknown or incomplete option: %s\n", argv[i]);
             return 2;
         }
     }
@@ -759,35 +759,35 @@ int main(int argc, char **argv)
         ControlState state = control_status(&pid, error, sizeof(error));
 
         if (state == CONTROL_ERROR) {
-            (void)fprintf(stderr, "keysound: %s\n", error);
+            (void)fprintf(stderr, "keysmash: %s\n", error);
             return 1;
         }
         if (state == CONTROL_RUNNING) {
-            (void)printf("keysound is running (pid %ld)\n", (long)pid);
+            (void)printf("keysmash is running (pid %ld)\n", (long)pid);
             return 0;
         }
-        (void)printf("keysound is stopped\n");
+        (void)printf("keysmash is stopped\n");
         return 3;
     }
     if (strcmp(command, "stop") == 0) {
         result = control_stop(error, sizeof(error));
         if (result < 0) {
-            (void)fprintf(stderr, "keysound: %s\n", error);
+            (void)fprintf(stderr, "keysmash: %s\n", error);
             return 1;
         }
-        (void)printf(result == 0 ? "keysound stopped\n" : "keysound was not running\n");
+        (void)printf(result == 0 ? "keysmash stopped\n" : "keysmash was not running\n");
         return 0;
     }
     if (strcmp(command, "run") != 0 && strcmp(command, "start") != 0 &&
         strcmp(command, "restart") != 0 && strcmp(command, "test") != 0) {
-        (void)fprintf(stderr, "keysound: unknown command: %s\n", command);
+        (void)fprintf(stderr, "keysmash: unknown command: %s\n", command);
         print_usage(stderr);
         return 2;
     }
 
     pack_dir = resolve_pack(pack_argument, error, sizeof(error));
     if (pack_dir == NULL) {
-        (void)fprintf(stderr, "keysound: %s\n", error);
+        (void)fprintf(stderr, "keysmash: %s\n", error);
         return 1;
     }
     if (strcmp(command, "run") == 0) {
@@ -798,7 +798,7 @@ int main(int argc, char **argv)
         if (strcmp(command, "restart") == 0) {
             int stopped = control_stop(error, sizeof(error));
             if (stopped < 0) {
-                (void)fprintf(stderr, "keysound: %s\n", error);
+                (void)fprintf(stderr, "keysmash: %s\n", error);
                 free(pack_dir);
                 return 1;
             }

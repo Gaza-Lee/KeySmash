@@ -14,14 +14,14 @@ trap cleanup EXIT HUP INT TERM
 export XDG_DATA_HOME="$TMP/data"
 export XDG_CONFIG_HOME="$TMP/config"
 export XDG_RUNTIME_DIR="$TMP/run"
-export KEYSOUND_RUNTIME_DIR="$TMP/run"
-export KEYSOUND_AUTOSTART_FILE="$TMP/autostart.desktop"
-export KEYSOUND_PACKS_DIR=$(CDPATH= cd -- ../packs && pwd)
-unset KEYSOUND_PACK KEYSOUND_DATA_DIR KEYSOUND_CONFIG_DIR
-mkdir -p "$TMP/run" "$TMP/files" "$XDG_CONFIG_HOME/keysound"
-BIN=./keysound
+export KEYSMASH_RUNTIME_DIR="$TMP/run"
+export KEYSMASH_AUTOSTART_FILE="$TMP/autostart.desktop"
+export KEYSMASH_PACKS_DIR=$(CDPATH= cd -- ../packs && pwd)
+unset KEYSMASH_PACK KEYSMASH_DATA_DIR KEYSMASH_CONFIG_DIR
+mkdir -p "$TMP/run" "$TMP/files" "$XDG_CONFIG_HOME/keysmash"
+BIN=./keysmash
 OGG="$TMP/files/source.ogg"
-SELECTION="$XDG_CONFIG_HOME/keysound/config"
+SELECTION="$XDG_CONFIG_HOME/keysmash/config"
 
 python3 -c "
 import math, wave, struct
@@ -69,7 +69,7 @@ expect_contains()
     fi
 }
 
-"$BIN" version | grep -F 'keysound 2.0.0' >/dev/null || fail "version"
+"$BIN" version | grep -F 'keysmash 2.0.0' >/dev/null || fail "version"
 "$BIN" help | grep -F 'select NAME' >/dev/null || fail "help lists select"
 "$BIN" help | grep -F 'volume [PERCENT]' >/dev/null || fail "help lists volume"
 
@@ -132,10 +132,10 @@ expect_contains "no sound matches" "$TMP/err"
 # Import, duplicate rejection, option ordering, and list integration.
 "$BIN" import "$OGG" --name "My Sound" >"$TMP/out" 2>"$TMP/err"
 expect_contains 'Imported "My Sound" (my-sound,' "$TMP/out"
-expect_contains "keysound select my-sound" "$TMP/out"
+expect_contains "keysmash select my-sound" "$TMP/out"
 grep -qx 'selected=deep-thock' "$SELECTION" || fail "import must not change selection"
-[ -f "$XDG_DATA_HOME/keysound/sounds/my-sound/config.json" ] || fail "import config missing"
-[ -f "$XDG_DATA_HOME/keysound/sounds/my-sound/sound.ogg" ] || fail "import audio missing"
+[ -f "$XDG_DATA_HOME/keysmash/sounds/my-sound/config.json" ] || fail "import config missing"
+[ -f "$XDG_DATA_HOME/keysmash/sounds/my-sound/sound.ogg" ] || fail "import audio missing"
 "$BIN" list >"$TMP/out"
 grep -F 'my-sound' "$TMP/out" | grep -F 'My Sound' | grep -F 'imported' >/dev/null ||
     fail "imported sound not listed"
@@ -147,7 +147,7 @@ expect_contains "already exists" "$TMP/err"
 expect_contains 'Imported "Pre Named" (pre-named,' "$TMP/out"
 "$BIN" remove "Pre Named" >"$TMP/out" 2>"$TMP/err"
 expect_contains 'Removed "Pre Named" (pre-named).' "$TMP/out"
-[ ! -e "$XDG_DATA_HOME/keysound/sounds/pre-named" ] || fail "removed directory remains"
+[ ! -e "$XDG_DATA_HOME/keysmash/sounds/pre-named" ] || fail "removed directory remains"
 
 # Invalid, empty, unsupported, and undecodable imports.
 : >"$TMP/files/empty.wav"
@@ -178,7 +178,7 @@ expect_contains 'Removed "My Sound" (my-sound).' "$TMP/out"
 expect_contains "Selected sound reset to Real Oreo Soft." "$TMP/out"
 grep -qx 'selected=oreo' "$SELECTION" || fail "remove failed to reset selection"
 grep -qx 'volume=50' "$SELECTION" || fail "remove clobbered volume"
-[ ! -e "$XDG_DATA_HOME/keysound/sounds/my-sound" ] || fail "selected imported sound remains"
+[ ! -e "$XDG_DATA_HOME/keysmash/sounds/my-sound" ] || fail "selected imported sound remains"
 "$BIN" list >"$TMP/out"
 grep -E '^\* oreo ' "$TMP/out" >/dev/null || fail "Oreo not selected after removal"
 if grep -F 'my-sound' "$TMP/out" >/dev/null; then
@@ -243,14 +243,14 @@ else
     status_code=$?
     [ "$status_code" -eq 3 ] || fail "status stopped exit code was $status_code"
 fi
-expect_contains "keysound is stopped" "$TMP/out"
+expect_contains "keysmash is stopped" "$TMP/out"
 "$BIN" stop >"$TMP/out" 2>"$TMP/err"
-expect_contains "keysound was not running" "$TMP/out"
+expect_contains "keysmash was not running" "$TMP/out"
 "$BIN" autostart on >"$TMP/out" 2>"$TMP/err"
 expect_contains "Autostart enabled." "$TMP/out"
-grep -F ' start' "$KEYSOUND_AUTOSTART_FILE" >/dev/null || fail "autostart entry missing start"
+grep -F ' start' "$KEYSMASH_AUTOSTART_FILE" >/dev/null || fail "autostart entry missing start"
 "$BIN" autostart off >"$TMP/out" 2>"$TMP/err"
 expect_contains "Autostart disabled." "$TMP/out"
-[ ! -e "$KEYSOUND_AUTOSTART_FILE" ] || fail "autostart file still exists"
+[ ! -e "$KEYSMASH_AUTOSTART_FILE" ] || fail "autostart file still exists"
 
 echo "CLI and sound library tests OK"

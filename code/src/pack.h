@@ -1,5 +1,5 @@
-#ifndef KEYSOUND_PACK_H
-#define KEYSOUND_PACK_H
+#ifndef KEYSMASH_PACK_H
+#define KEYSMASH_PACK_H
 
 #include <linux/input.h>
 #include <stddef.h>

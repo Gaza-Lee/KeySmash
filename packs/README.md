@@ -1,6 +1,6 @@
-# Keysound bundled sound packs
+# Keysmash bundled sound packs
 
-`keysound` ships with these keyboard sound packs:
+`keysmash` ships with these keyboard sound packs:
 
 | Directory | Display name | Gain |
 | --- | --- | --- |

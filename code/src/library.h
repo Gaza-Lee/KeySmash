@@ -1,5 +1,5 @@
-#ifndef KEYSOUND_LIBRARY_H
-#define KEYSOUND_LIBRARY_H
+#ifndef KEYSMASH_LIBRARY_H
+#define KEYSMASH_LIBRARY_H
 
 #include "pack.h"
 

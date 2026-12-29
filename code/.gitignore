@@ -1,4 +1,6 @@
-keysound
+keysmash
+tools/mkpayload
+dist/
 *.o
 *.d
 tests/test_config
@@ -9,5 +11,5 @@ tests/runtime/
 tests/autostart/
 tests/stage/
 tests/sanitize/
-tests/keysound_sanitize
+tests/keysmash_sanitize
 tests/*.log

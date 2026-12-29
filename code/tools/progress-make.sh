@@ -4,7 +4,7 @@ make_command=$1
 target=$2
 shift 2
 
-dry_log=$(mktemp "${TMPDIR:-/tmp}/keysound-dry.XXXXXX") || exit 1
+dry_log=$(mktemp "${TMPDIR:-/tmp}/keysmash-dry.XXXXXX") || exit 1
 state_dir=
 
 cleanup()
@@ -27,17 +27,17 @@ if [ "$total" -eq 0 ]; then
     exit $?
 fi
 
-state_dir=$(mktemp -d "${TMPDIR:-/tmp}/keysound-progress.XXXXXX") || exit 1
+state_dir=$(mktemp -d "${TMPDIR:-/tmp}/keysmash-progress.XXXXXX") || exit 1
 if [ -t 1 ]; then
     tty=1
 else
     tty=0
 fi
 
-KEYSOUND_PROGRESS_DIR=$state_dir
-KEYSOUND_PROGRESS_TOTAL=$total
-KEYSOUND_PROGRESS_TTY=$tty
-export KEYSOUND_PROGRESS_DIR KEYSOUND_PROGRESS_TOTAL KEYSOUND_PROGRESS_TTY
+KEYSMASH_PROGRESS_DIR=$state_dir
+KEYSMASH_PROGRESS_TOTAL=$total
+KEYSMASH_PROGRESS_TTY=$tty
+export KEYSMASH_PROGRESS_DIR KEYSMASH_PROGRESS_TOTAL KEYSMASH_PROGRESS_TTY
 
 if [ "$tty" -eq 1 ]; then
     printf '\r[------------------------]   0%% (%2d/%2d) %-36.36s' 0 "$total" "Starting..."

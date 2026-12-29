@@ -19,12 +19,12 @@ trap cleanup EXIT HUP INT TERM
 export XDG_DATA_HOME="$TMP/data"
 export XDG_CONFIG_HOME="$TMP/config"
 export XDG_RUNTIME_DIR="$TMP/run"
-export KEYSOUND_RUNTIME_DIR="$TMP/run"
-export KEYSOUND_AUTOSTART_FILE="$TMP/autostart.desktop"
-export KEYSOUND_PACKS_DIR=$(CDPATH= cd -- ../packs && pwd)
-unset KEYSOUND_PACK KEYSOUND_DATA_DIR KEYSOUND_CONFIG_DIR
+export KEYSMASH_RUNTIME_DIR="$TMP/run"
+export KEYSMASH_AUTOSTART_FILE="$TMP/autostart.desktop"
+export KEYSMASH_PACKS_DIR=$(CDPATH= cd -- ../packs && pwd)
+unset KEYSMASH_PACK KEYSMASH_DATA_DIR KEYSMASH_CONFIG_DIR
 mkdir -p "$TMP/run"
-BIN=./keysound
+BIN=./keysmash
 OGG="$TMP/source.wav"
 LOG="$TMP/run.log"
 
@@ -41,7 +41,7 @@ fail()
 {
     echo "FAILED: $*" >&2
     if [ -f "$LOG" ]; then
-        echo "--- keysound run log ---" >&2
+        echo "--- keysmash run log ---" >&2
         cat "$LOG" >&2
     fi
     exit 1
@@ -53,7 +53,7 @@ wait_for()
     attempts=0
     while ! grep -F -- "$pattern" "$LOG" >/dev/null 2>&1; do
         if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
-            fail "keysound exited while waiting for: $pattern"
+            fail "keysmash exited while waiting for: $pattern"
         fi
         attempts=$((attempts + 1))
         [ "$attempts" -lt 100 ] || fail "timed out waiting for: $pattern"
@@ -68,7 +68,7 @@ wait_for "Press Ctrl+C to stop."
 
 "$BIN" volume 55 >"$TMP/out"
 grep -F "Volume set to 55%." "$TMP/out" >/dev/null || fail "volume command output"
-grep -F "Running keysound will use the new volume." "$TMP/out" >/dev/null ||
+grep -F "Running keysmash will use the new volume." "$TMP/out" >/dev/null ||
     fail "running instance volume notice"
 wait_for "Volume set to 55%"
 "$BIN" volume >"$TMP/out"
@@ -77,7 +77,7 @@ grep -F "Volume: 55%" "$TMP/out" >/dev/null || fail "volume query output"
 "$BIN" select "Deep Thock" >"$TMP/out"
 grep -F "Selected Deep Thock (deep-thock)." "$TMP/out" >/dev/null ||
     fail "select Deep Thock output"
-grep -F "Running keysound will switch to it." "$TMP/out" >/dev/null ||
+grep -F "Running keysmash will switch to it." "$TMP/out" >/dev/null ||
     fail "running instance notice"
 wait_for "Switched to Deep Thock"
 

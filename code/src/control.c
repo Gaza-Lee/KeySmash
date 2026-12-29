@@ -26,7 +26,7 @@ static void set_error(char *error, size_t size, const char *format, ...)
 
 static int pid_file_path(char *path, size_t size)
 {
-    const char *directory = getenv("KEYSOUND_RUNTIME_DIR");
+    const char *directory = getenv("KEYSMASH_RUNTIME_DIR");
 
     if (directory == NULL || *directory == '\0') {
         directory = getenv("XDG_RUNTIME_DIR");
@@ -34,7 +34,7 @@ static int pid_file_path(char *path, size_t size)
     if (directory == NULL || *directory == '\0') {
         directory = "/tmp";
     }
-    return snprintf(path, size, "%s/keysound-%ld.pid", directory, (long)getuid()) <
+    return snprintf(path, size, "%s/keysmash-%ld.pid", directory, (long)getuid()) <
                    (int)size
                ? 0
                : -1;
@@ -90,10 +90,10 @@ int control_lock(char *error, size_t error_size)
         pid_t pid = read_pid(fd);
         if (lock_error == EWOULDBLOCK || lock_error == EAGAIN) {
             if (pid > 0) {
-                set_error(error, error_size, "keysound is already running (pid %ld)",
+                set_error(error, error_size, "keysmash is already running (pid %ld)",
                           (long)pid);
             } else {
-                set_error(error, error_size, "keysound is already running");
+                set_error(error, error_size, "keysmash is already running");
             }
         } else {
             set_error(error, error_size, "Cannot lock runtime file: %s", strerror(errno));
@@ -179,7 +179,7 @@ int control_stop(char *error, size_t error_size)
         while (nanosleep(&delay, &delay) != 0 && errno == EINTR) {
         }
     }
-    set_error(error, error_size, "keysound did not stop within five seconds");
+    set_error(error, error_size, "keysmash did not stop within five seconds");
     (void)close(fd);
     return -1;
 }
@@ -202,7 +202,7 @@ static int signal_running(int signal_number, int *was_running, char *error,
         if (errno == ESRCH) {
             return 0;
         }
-        set_error(error, error_size, "Cannot signal running keysound (pid %ld): %s",
+        set_error(error, error_size, "Cannot signal running keysmash (pid %ld): %s",
                   (long)pid, strerror(errno));
         return -1;
     }
@@ -248,7 +248,7 @@ static int mkdir_parents(const char *path, char *error, size_t error_size)
 
 static int autostart_path(char *path, size_t size)
 {
-    const char *override = getenv("KEYSOUND_AUTOSTART_FILE");
+    const char *override = getenv("KEYSMASH_AUTOSTART_FILE");
     const char *config_home;
     const char *home;
 
@@ -257,7 +257,7 @@ static int autostart_path(char *path, size_t size)
     }
     config_home = getenv("XDG_CONFIG_HOME");
     if (config_home != NULL && *config_home != '\0') {
-        return snprintf(path, size, "%s/autostart/keysound.desktop", config_home) <
+        return snprintf(path, size, "%s/autostart/keysmash.desktop", config_home) <
                        (int)size
                    ? 0
                    : -1;
@@ -266,7 +266,7 @@ static int autostart_path(char *path, size_t size)
     if (home == NULL || *home == '\0') {
         return -1;
     }
-    return snprintf(path, size, "%s/.config/autostart/keysound.desktop", home) <
+    return snprintf(path, size, "%s/.config/autostart/keysmash.desktop", home) <
                    (int)size
                ? 0
                : -1;
@@ -281,7 +281,7 @@ static int write_autostart_file(const char *path, char *error, size_t error_size
     const char *cursor;
 
     if (length <= 0 || (size_t)length >= sizeof(executable) - 1) {
-        set_error(error, error_size, "Cannot determine the keysound executable path");
+        set_error(error, error_size, "Cannot determine the keysmash executable path");
         return -1;
     }
     executable[length] = '\0';
@@ -302,7 +302,7 @@ static int write_autostart_file(const char *path, char *error, size_t error_size
     (void)fprintf(file,
                   "[Desktop Entry]\n"
                   "Type=Application\n"
-                  "Name=Keysound\n"
+                  "Name=Keysmash\n"
                   "Comment=Lightweight keyboard typing sounds\n"
                   "Exec=\"");
     for (cursor = executable; *cursor != '\0'; ++cursor) {

@@ -1,5 +1,5 @@
-#ifndef KEYSOUND_INPUT_H
-#define KEYSOUND_INPUT_H
+#ifndef KEYSMASH_INPUT_H
+#define KEYSMASH_INPUT_H
 
 #include <stddef.h>
 
