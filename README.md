@@ -33,8 +33,9 @@ sounds inside one file. Open a terminal and run:
 curl -fsSL https://raw.githubusercontent.com/Gaza-Lee/KeySmash/main/install.sh | sh
 ```
 
-The script picks the right file for your machine (PC, 64-bit Raspberry Pi,
-or 32-bit Raspberry Pi) and installs it as `~/.local/bin/keysmash`. Then:
+The script checks your operating system and CPU — Linux, Windows, or
+macOS — reports every step, and installs the matching file as
+`~/.local/bin/keysmash` (`keysmash.exe` on Windows). Then:
 
 ```bash
 keysmash run
@@ -79,11 +80,14 @@ The same single-file executables live in
 [`executables/macos/`](executables/macos/):
 
 - **Windows** (Windows 7 and newer): run
-  `keysmash-2.0.0-windows-x86_64.exe run` from a Command Prompt. Sounds
-  unpack to `%LOCALAPPDATA%\keysmash`; `autostart on` uses the registry.
-- **macOS**: run `./keysmash-2.0.0-macos-universal run` after `chmod +x`.
-  Approve keysmash once under System Settings → Privacy & Security → Input
-  Monitoring so it can hear the keyboard.
+  `keysmash-2.0.0-windows-x86_64.exe run` from a Command Prompt, or run
+  `sh install.sh` from a Git Bash checkout and it installs itself as
+  `~/.local/bin/keysmash.exe`. Sounds unpack to `%LOCALAPPDATA%\keysmash`;
+  `autostart on` uses the registry.
+- **macOS**: run `./keysmash-2.0.0-macos-universal run` after `chmod +x`,
+  or `sh install.sh` from a checkout (it picks Apple Silicon, Intel, or the
+  universal file). Approve keysmash once under System Settings → Privacy &
+  Security → Input Monitoring so it can hear the keyboard.
 
 Everyday commands (`start`, `stop`, `select`, `volume`, `import`,
 `autostart`, `uninstall`, …) are identical on all three platforms; only the
