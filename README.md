@@ -22,10 +22,28 @@ executables are planned.
 
 ## Get keysmash
 
-### 1. Download one file and run it — nothing else to install
+### 1. One command — nothing else to install
 
 Every release is a single, complete executable: the program **and** all the
-sounds inside one file. Pick yours from
+sounds inside one file. Open a terminal and run:
+
+```bash
+# Skip this if you already downloaded the executable.
+curl -fsSL https://raw.githubusercontent.com/Gaza-Lee/KeySmash/main/install.sh | sh
+```
+
+The script picks the right file for your machine (PC, 64-bit Raspberry Pi,
+or 32-bit Raspberry Pi) and installs it as `~/.local/bin/keysmash`. Then:
+
+```bash
+keysmash run
+```
+
+Type something. It sounds. Press `Ctrl+C` when you want silence.
+
+### 2. By hand, with the single executable
+
+Skip the script if you already downloaded the file. Pick yours from
 [`executables/linux/`](executables/linux/):
 
 | File | For |
@@ -34,15 +52,13 @@ sounds inside one file. Pick yours from
 | `keysmash-2.0.0-linux-arm64` | Raspberry Pi 3/4/5 with a 64-bit OS, other ARM64 machines |
 | `keysmash-2.0.0-linux-armv7` | Raspberry Pi 2/3/4/5 with a 32-bit OS (Raspberry Pi OS Bookworm or newer) |
 
-Download it, then open a terminal in the folder it landed in (usually your
-Downloads folder) and run:
+Make it runnable and start it, right where it landed (usually your
+Downloads folder):
 
 ```bash
 chmod +x keysmash-2.0.0-linux-x86_64
 ./keysmash-2.0.0-linux-x86_64 run
 ```
-
-Type something. It sounds. Press `Ctrl+C` when you want silence.
 
 On its first run it unpacks the sounds to `~/.local/share/keysmash` (a few
 MB, once) and then behaves like a normal installation. To use it as a plain
@@ -54,9 +70,9 @@ keysmash start            # run in the background while you work
 keysmash autostart on     # start automatically at login
 ```
 
-That is the whole setup. No compiler, no installer, no dependencies.
+No compiler, no installer, no dependencies.
 
-### 2. Build it from source
+### 3. Build it from source
 
 If you would rather build it yourself, you need a C compiler and GNU make:
 
