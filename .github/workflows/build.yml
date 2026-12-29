@@ -1,12 +1,13 @@
 name: build
 
-# Builds and tests keysmash on every platform:
-#   - Linux: native build + full test suite, plus the x86_64 payload release
-#   - Windows: mingw-w64 cross build (x86_64 + i686) + functional test under
-#     wine on Linux, AND a native Windows runner that exercises the
-#     PowerShell installer, the payload self-extraction, the registry
-#     autostart, and the library commands on the real OS
-#   - macOS: native build on a GitHub Mac runner (Apple's toolchain only
+# Builds and tests keysmash on every platform as independent jobs:
+#   - linux: native build + full test suite, plus the x86_64 payload release
+#   - windows-cross: mingw-w64 cross build (x86_64 + i686) + functional tests
+#     under wine on Linux
+#   - windows: native Windows runner that exercises the PowerShell installer,
+#     the payload self-extraction, the registry autostart, and the library
+#     commands on the real OS
+#   - macos: native build on a GitHub Mac runner (Apple's toolchain only
 #     runs on macOS), producing arm64, x86_64, and universal executables
 #
 # The executables land in executables/<os>/ and are attached as artifacts;
@@ -17,7 +18,28 @@ on:
   workflow_dispatch:
 
 jobs:
-  linux-and-windows:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential
+
+      - name: Linux build and test suite
+        run: make -C code test
+
+      - name: Linux x86_64 release executable (embedded packs)
+        run: make -C code release-local
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keysmash-linux
+          path: code/dist/
+
+  windows-cross:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,12 +49,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 wine64
-
-      - name: Linux build and test suite
-        run: make -C code test
-
-      - name: Linux x86_64 release executable (embedded packs)
-        run: make -C code release-local
 
       - name: Windows release executables (x86_64 + i686, embedded packs)
         run: make -C code release-windows
@@ -49,15 +65,12 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: keysmash-linux-windows
-          path: |
-            executables/
-            code/dist/
+          name: keysmash-windows
+          path: executables/windows/
 
   windows:
     # Native Windows: verify the PowerShell installer and the release .exe
-    # on the real operating system (the mingw build itself runs in the
-    # linux-and-windows job above).
+    # on the real operating system.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
