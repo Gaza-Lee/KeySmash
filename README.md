@@ -38,10 +38,14 @@ macOS — reports every step, and installs the matching file as
 `~/.local/bin/keysmash` (`keysmash.exe` on Windows). Then:
 
 ```bash
-keysmash run
+keysmash run          # try it in the foreground (Ctrl+C stops)
+keysmash start        # or keep it running in the background now
+keysmash autostart on # start automatically at login
 ```
 
-Type something. It sounds. Press `Ctrl+C` when you want silence.
+Type something. It sounds. `keysmash status` checks whether it is running,
+`keysmash list` shows the sounds, and `keysmash stop` stops the background
+sounds.
 
 ### 2. By hand, with the single executable
 

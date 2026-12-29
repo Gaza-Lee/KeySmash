@@ -54,10 +54,16 @@ static int from_windows_environment(const char *name, const char *suffix, char *
 
 int platform_self_path(char *path, size_t size)
 {
-    if (GetModuleFileNameA(NULL, path, (DWORD)size) == 0) {
+    DWORD length;
+
+    if (size == 0) {
         return -1;
     }
-    path[size - 1] = '\0';
+    length = GetModuleFileNameA(NULL, path, (DWORD)size);
+    if (length == 0 || length >= (DWORD)size) {
+        return -1;
+    }
+    path[length] = '\0';
     return 0;
 }
 

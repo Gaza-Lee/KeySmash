@@ -182,20 +182,75 @@ fi
 printf '    %s\n' "$output"
 
 step "Installed: $DEST ($chosen)"
+
+path_line='export PATH="$HOME/.local/bin:$PATH"'
+shell_rc="$HOME/.profile"
+case "${SHELL:-}" in
+    */zsh) shell_rc="$HOME/.zshrc" ;;
+    */bash) shell_rc="$HOME/.bashrc" ;;
+esac
+
 case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
     *)
-        echo "Note: ~/.local/bin is not in your PATH. Add it to run 'keysmash' as a command."
-        if [ "$os" = macos ]; then
-            echo "      Add this line to ~/.zshrc (or ~/.bashrc), then open a new terminal:"
-            echo "          export PATH=\"\$HOME/.local/bin:\$PATH\""
+        echo ""
+        echo "Note: ~/.local/bin is not in your PATH yet."
+        echo "That is where keysmash was installed, so your shell cannot find the"
+        echo "'keysmash' command until PATH includes it."
+        echo ""
+        echo "Add it now (recommended), or later with:"
+        echo "    echo '$path_line' >> $shell_rc"
+        echo "    $path_line"
+        echo ""
+
+        prompted=0
+        answer=n
+        if [ -t 0 ]; then
+            printf "Add ~/.local/bin to your PATH now? [Y/n] "
+            IFS= read -r answer || answer=n
+            prompted=1
+        elif [ -t 1 ] && (: < /dev/tty) 2>/dev/null; then
+            printf "Add ~/.local/bin to your PATH now? [Y/n] " 2>/dev/null > /dev/tty || true
+            if IFS= read -r answer 2>/dev/null < /dev/tty; then
+                prompted=1
+            fi
+        fi
+
+        if [ "$prompted" = 1 ]; then
+            case "${answer:-Y}" in
+                [Yy]*)
+                    if [ -f "$shell_rc" ] && grep -F -- "$path_line" "$shell_rc" >/dev/null 2>&1; then
+                        echo "PATH line is already in $shell_rc."
+                    elif printf '\n# Added by the keysmash installer\n%s\n' "$path_line" >> "$shell_rc"; then
+                        echo "Added ~/.local/bin to PATH in $shell_rc."
+                    else
+                        echo "Could not write $shell_rc; add the line above manually."
+                    fi
+                    echo "To use it in this terminal now, run:"
+                    echo "    $path_line"
+                    ;;
+                *)
+                    echo "Skipped. You can add it later with the command above."
+                    ;;
+            esac
+        else
+            echo "Non-interactive install: PATH was not changed. Run the command above to add it."
         fi
         ;;
 esac
+
 if [ "$os" = macos ]; then
     echo "Note: the first 'keysmash run' asks macOS to allow keyboard input (System Settings -> Privacy & Security -> Input Monitoring)."
 fi
 if [ "$os" = windows ]; then
     echo "Note: Windows SmartScreen may ask once before running the new executable (More info -> Run anyway)."
 fi
-echo "Run 'keysmash run' to hear it, 'keysmash autostart on' to keep it."
+
+echo ""
+echo "Next steps:"
+echo "  keysmash run          Try it in the foreground now (Ctrl+C stops)"
+echo "  keysmash start        Start typing sounds in the background now"
+echo "  keysmash autostart on Start automatically at login"
+echo "  keysmash status       Check whether it is running"
+echo "  keysmash list         List available sounds"
+echo "  keysmash stop         Stop the background sounds"

@@ -190,5 +190,12 @@ if ("$output" -notmatch "keysmash $Version") {
 }
 Write-Host "    $output"
 
-Write-Host "Run 'keysmash run' to hear it, 'keysmash autostart on' to keep it."
+Write-Host ''
+Write-Host 'Next steps:'
+Write-Host '  keysmash run          Try it in the foreground now (Ctrl+C stops)'
+Write-Host '  keysmash start        Start typing sounds in the background now'
+Write-Host '  keysmash autostart on Start automatically at login'
+Write-Host '  keysmash status       Check whether it is running'
+Write-Host '  keysmash list         List available sounds'
+Write-Host '  keysmash stop         Stop the background sounds'
 Write-Host 'Note: if Windows SmartScreen still asks once, choose More info -> Run anyway.'

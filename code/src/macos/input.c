@@ -221,8 +221,10 @@ static void *tap_thread(void *argument)
     Input *input = argument;
     CFRunLoopRef loop = CFRunLoopGetCurrent();
 
+    /* Listen-only needs Input Monitoring (not Accessibility) and can never
+     * swallow or alter a keystroke. */
     input->tap = CGEventTapCreate(
-        kCGSessionEventTap, kCGHeadAppendEventTap, kCGEventTapOptionDefault,
+        kCGSessionEventTap, kCGHeadAppendEventTap, kCGEventTapOptionListenOnly,
         CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp), tap_callback,
         input);
     if (input->tap == NULL) {

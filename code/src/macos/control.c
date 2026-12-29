@@ -351,6 +351,28 @@ static int autostart_path(char *path, size_t size)
                : -1;
 }
 
+static void write_plist_text(FILE *file, const char *text)
+{
+    const unsigned char *cursor = (const unsigned char *)text;
+
+    for (; *cursor != '\0'; ++cursor) {
+        switch (*cursor) {
+        case '&':
+            (void)fputs("&amp;", file);
+            break;
+        case '<':
+            (void)fputs("&lt;", file);
+            break;
+        case '>':
+            (void)fputs("&gt;", file);
+            break;
+        default:
+            (void)fputc(*cursor, file);
+            break;
+        }
+    }
+}
+
 static int write_autostart_file(const char *path, char *error, size_t error_size)
 {
     char executable[KEYSMASH_PATH_MAX];
@@ -368,24 +390,28 @@ static int write_autostart_file(const char *path, char *error, size_t error_size
         set_error(error, error_size, "Cannot write %s: %s", path, strerror(errno));
         return -1;
     }
-    (void)fprintf(file,
-                  "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                  "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\""
-                  " \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-                  "<plist version=\"1.0\">\n"
-                  "<dict>\n"
-                  "    <key>Label</key>\n"
-                  "    <string>com.keysmash.keysmash</string>\n"
-                  "    <key>ProgramArguments</key>\n"
-                  "    <array>\n"
-                  "        <string>%s</string>\n"
-                  "        <string>start</string>\n"
-                  "    </array>\n"
-                  "    <key>RunAtLoad</key>\n"
-                  "    <true/>\n"
-                  "</dict>\n"
-                  "</plist>\n",
-                  executable);
+    (void)fputs(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\""
+        " \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+        "<plist version=\"1.0\">\n"
+        "<dict>\n"
+        "    <key>Label</key>\n"
+        "    <string>com.keysmash.keysmash</string>\n"
+        "    <key>ProgramArguments</key>\n"
+        "    <array>\n"
+        "        <string>",
+        file);
+    write_plist_text(file, executable);
+    (void)fputs(
+        "</string>\n"
+        "        <string>start</string>\n"
+        "    </array>\n"
+        "    <key>RunAtLoad</key>\n"
+        "    <true/>\n"
+        "</dict>\n"
+        "</plist>\n",
+        file);
     if (fclose(file) != 0) {
         set_error(error, error_size, "Cannot finish writing %s", path);
         return -1;
