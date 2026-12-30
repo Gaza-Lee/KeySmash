@@ -52,7 +52,7 @@ CPPFLAGS += -Isrc -Isrc/common -Ithird_party -Ithird_party/x11
 CFLAGS ?= -Os
 CFLAGS += -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wformat=2
 CFLAGS += -Werror=implicit-function-declaration -fstack-protector-strong
-CFLAGS += -ffunction-sections -fdata-sections -flto=auto
+CFLAGS += -ffunction-sections -fdata-sections
 CFLAGS += -fno-ident
 
 COMMON_SOURCES = src/main.c src/common/audio.c src/common/pack.c \
@@ -62,14 +62,18 @@ BACKEND_SOURCES = $(BACKEND)/platform.c $(BACKEND)/input.c $(BACKEND)/control.c
 
 ifeq ($(KEYSMASH_OS),linux)
   CPPFLAGS += -D_GNU_SOURCE -D_POSIX_C_SOURCE=200809L -D_FILE_OFFSET_BITS=64
-  CFLAGS += -fPIE -fno-asynchronous-unwind-tables -fno-unwind-tables
+  CFLAGS += -flto=auto -fPIE -fno-asynchronous-unwind-tables -fno-unwind-tables
   LDFLAGS += -flto=auto -pie -Wl,--gc-sections -Wl,-z,relro,-z,now
   LDFLAGS += -Wl,-z,noseparate-code
   LDLIBS += -lpthread -lm -ldl
   TESTS_AVAILABLE := 1
 else ifeq ($(KEYSMASH_OS),macos)
+  # Apple clang (unlike GCC) uses plain -flto; -flto=auto is a GCC spelling.
+  # ld -x strips local symbols at link time, so the ad-hoc code signature the
+  # linker writes for arm64 stays valid.
   CPPFLAGS += -D_DARWIN_C_SOURCE
-  LDFLAGS += -flto=auto -Wl,-dead_strip
+  CFLAGS += -flto
+  LDFLAGS += -flto -Wl,-dead_strip -Wl,-x
   LDLIBS += -framework CoreFoundation -framework CoreGraphics -framework Carbon
   LDLIBS += -framework CoreAudio -framework AudioToolbox
   TESTS_AVAILABLE := 1
@@ -84,7 +88,7 @@ else ifeq ($(KEYSMASH_OS),windows)
     STRIP_TOOL := strip
   endif
   CPPFLAGS += -D_WIN32_WINNT=0x0601
-  CFLAGS += -std=gnu11
+  CFLAGS += -flto=auto -std=gnu11
   LDFLAGS += -flto=auto -static -Wl,--gc-sections
   LDLIBS += -lole32 -lwinmm -ladvapi32
   RESOURCE_OBJECT = $(BUILDDIR)/windows/keysmash_res.o
@@ -134,7 +138,7 @@ $(BINARY): $(OBJECTS)
 
 # Keep the real-time mixer at -O3; most other code favors smaller size.
 $(BUILDDIR)/common/audio.o: CFLAGS += -O3
-$(BUILDDIR)/third_party/miniaudio.o: CFLAGS = -Os -DNDEBUG -std=c99 -w -fPIE -flto=auto \
+$(BUILDDIR)/third_party/miniaudio.o: CFLAGS = -Os -DNDEBUG -std=c99 -w -fPIE $(if $(filter macos,$(KEYSMASH_OS)),-flto,-flto=auto) \
 	-ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables \
 	-fno-unwind-tables -fno-ident
 $(BUILDDIR)/third_party/miniaudio.o: third_party/miniaudio.h third_party/stb_vorbis.c
@@ -218,6 +222,8 @@ release-all: release release-windows
 strip: $(BINARY)
 ifeq ($(KEYSMASH_OS),windows)
 	$(Q)$(STRIP_TOOL) --strip-unneeded $(BINARY)
+else ifeq ($(KEYSMASH_OS),macos)
+	$(Q)strip -x $(BINARY)
 else
 	$(Q)strip --strip-unneeded $(BINARY)
 endif

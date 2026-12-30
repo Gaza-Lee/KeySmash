@@ -58,14 +58,26 @@ jobs:
         run: make -C code release-windows
 
       - name: Windows functional test under wine (x86_64)
+        shell: bash
         run: |
           exe=$(ls executables/windows/keysmash-*-windows-x86_64.exe)
-          code/tools/test-windows.sh "$exe"
+          if ! code/tools/test-windows.sh "$exe" 2>&1 | tee /tmp/keysmash-win64-test.log; then
+            tail -n 100 /tmp/keysmash-win64-test.log | tr -d '\r' | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - name: Windows functional test under wine (i686)
+        shell: bash
         run: |
           exe=$(ls executables/windows/keysmash-*-windows-i686.exe)
-          code/tools/test-windows.sh "$exe"
+          if ! code/tools/test-windows.sh "$exe" 2>&1 | tee /tmp/keysmash-win32-test.log; then
+            tail -n 100 /tmp/keysmash-win32-test.log | tr -d '\r' | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -150,8 +162,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: macOS build, test suite, and release executables
-        run: make -C code release-macos
+      - name: macOS build and test suite
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! make -C code test 2>&1 | tee /tmp/keysmash-macos-test.log; then
+            tail -n 100 /tmp/keysmash-macos-test.log | tr -d '\r' | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+      - name: macOS release executables
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! make -C code release-macos 2>&1 | tee /tmp/keysmash-macos-release.log; then
+            tail -n 100 /tmp/keysmash-macos-release.log | tr -d '\r' | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

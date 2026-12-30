@@ -5,7 +5,7 @@
 # embedded, exactly like the Linux and Windows releases. Apple's toolchain
 # and SDK only run on a Mac, so this script must run ON macOS (any Mac with
 # Xcode Command Line Tools installed: xcode-select --install). It builds
-# both architectures plus a universal binary, strips them, embeds the packs,
+# both architectures plus a universal binary, embeds the packs,
 # and smoke tests the native one.
 #
 #   make release-macos     (on a Mac, from the code directory)
@@ -49,7 +49,7 @@ echo "==> running the test suite first"
 RAW="$CODE/dist/macos-raw"
 mkdir -p "$CODE/dist"
 
-# Builds one architecture into dist/keysmash-<arch> (unstripped).
+# Builds one architecture into dist/keysmash-<arch>.
 # CC is passed through with -arch so Apple's clang cross-compiles between
 # arm64 and x86_64 natively; CFLAGS stay as defined in the Makefile.
 build_arch()
@@ -60,7 +60,6 @@ build_arch()
     (cd "$CODE" && "$MAKE" --no-print-directory -s KEYSMASH_OS=macos \
         CC="clang -arch $arch" keysmash >/dev/null)
     mv "$CODE/keysmash" "$CODE/dist/keysmash-$arch"
-    strip --strip-unneeded "$CODE/dist/keysmash-$arch"
 }
 
 host_arch()
@@ -100,7 +99,10 @@ if [ -f "$CODE/dist/keysmash-x86_64" ] && [ -f "$CODE/dist/keysmash-arm64" ]; th
     echo "==> macos-universal: merging arm64 + x86_64 with lipo"
     lipo -create -output "$CODE/dist/keysmash-universal" \
         "$CODE/dist/keysmash-x86_64" "$CODE/dist/keysmash-arm64"
-    strip --strip-unneeded "$CODE/dist/keysmash-universal"
+    # lipo output is not signed; arm64 macOS refuses to run unsigned code.
+    if command -v codesign >/dev/null 2>&1; then
+        codesign --force --sign - "$CODE/dist/keysmash-universal" >/dev/null
+    fi
 fi
 
 for arch in x86_64 arm64 universal; do

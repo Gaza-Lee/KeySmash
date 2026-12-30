@@ -15,9 +15,17 @@
 
 set -eu
 
+CALLER_DIR=$PWD
 CODE=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$CODE"
-BIN=${1:-./keysmash.exe}
+if [ $# -gt 0 ]; then
+    case "$1" in
+        /*) BIN=$1 ;;
+        *) BIN=$CALLER_DIR/$1 ;;
+    esac
+else
+    BIN=./keysmash.exe
+fi
 
 if [ -n "${WINE:-}" ]; then
     WINE_BIN=$WINE
