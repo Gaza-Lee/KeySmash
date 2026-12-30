@@ -21,6 +21,11 @@ on:
   push:
   workflow_dispatch:
 
+# A new push supersedes older runs instead of leaving stale macOS jobs queued.
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   linux:
     runs-on: ubuntu-latest
@@ -158,10 +163,10 @@ jobs:
           exit 0
 
   macos:
-    # macOS 15 arm64 runners are capacity-constrained and can sit queued for
-    # hours; the Intel label is the same SDK/toolchain and still cross-builds
-    # arm64 with `clang -arch arm64`, lipo, and the universal binary.
-    runs-on: macos-15-intel
+    # The arm64 standard labels are heavily capacity-constrained in GitHub's
+    # hosted pool; Intel labels still cross-build arm64 with `clang -arch
+    # arm64`, lipo, and the universal binary.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
 
