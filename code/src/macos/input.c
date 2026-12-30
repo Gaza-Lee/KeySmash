@@ -223,7 +223,7 @@ static void *tap_thread(void *argument)
     /* Listen-only needs Input Monitoring (not Accessibility) and can never
      * swallow or alter a keystroke. */
     input->tap = CGEventTapCreate(
-        kCGSessionEventTap, kCGHeadAppendEventTap, kCGEventTapOptionListenOnly,
+        kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionListenOnly,
         CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp), tap_callback,
         input);
     if (input->tap == NULL) {
