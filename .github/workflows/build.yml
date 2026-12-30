@@ -90,35 +90,53 @@ jobs:
             throw
           }
 
-      - name: Verify installer result and CLI
+      - name: Verify installer PATH
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          try {
-            $keysmash = Join-Path $env:LOCALAPPDATA 'Programs\keysmash\keysmash.exe'
-            $installDir = Join-Path $env:LOCALAPPDATA 'Programs\keysmash'
-            if ((([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -notcontains $installDir)) {
-              throw 'the installer did not add the install directory to the user PATH'
-            }
-            & $keysmash version | Write-Host
-            if ($LASTEXITCODE -ne 0) { throw 'keysmash version failed' }
-            # 'list' exercises the payload self-extraction into %LOCALAPPDATA%.
-            & $keysmash list | Write-Host
-            if ($LASTEXITCODE -ne 0) { throw 'keysmash list failed' }
-            & $keysmash select 'Deep Thock' | Write-Host
-            if ($LASTEXITCODE -ne 0) { throw 'keysmash select failed' }
-            & $keysmash volume 65 | Write-Host
-            & $keysmash volume | Write-Host
-            & $keysmash autostart on | Write-Host
-            if ($LASTEXITCODE -ne 0) { throw 'keysmash autostart on failed' }
-            & $keysmash autostart off | Write-Host
-            if ($LASTEXITCODE -ne 0) { throw 'keysmash autostart off failed' }
-            & $keysmash status | Write-Host
-            if ($LASTEXITCODE -ne 3) { throw 'status should report stopped with exit code 3' }
-          } catch {
-            Write-Host "::error::$($_.Exception.Message)"
-            throw
+          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\keysmash'
+          if ((([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -notcontains $installDir)) {
+            throw 'the installer did not add the install directory to the user PATH'
           }
+
+      - name: Verify keysmash version and list
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $keysmash = Join-Path $env:LOCALAPPDATA 'Programs\keysmash\keysmash.exe'
+          & $keysmash version | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'keysmash version failed' }
+          # 'list' exercises the payload self-extraction into %LOCALAPPDATA%.
+          & $keysmash list | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'keysmash list failed' }
+
+      - name: Verify keysmash select and volume
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $keysmash = Join-Path $env:LOCALAPPDATA 'Programs\keysmash\keysmash.exe'
+          & $keysmash select 'Deep Thock' | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'keysmash select failed' }
+          & $keysmash volume 65 | Write-Host
+          & $keysmash volume | Write-Host
+
+      - name: Verify keysmash autostart
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $keysmash = Join-Path $env:LOCALAPPDATA 'Programs\keysmash\keysmash.exe'
+          & $keysmash autostart on | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'keysmash autostart on failed' }
+          & $keysmash autostart off | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw 'keysmash autostart off failed' }
+
+      - name: Verify keysmash status
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $keysmash = Join-Path $env:LOCALAPPDATA 'Programs\keysmash\keysmash.exe'
+          & $keysmash status | Write-Host
+          if ($LASTEXITCODE -ne 3) { throw 'status should report stopped with exit code 3' }
 
   macos:
     runs-on: macos-15
