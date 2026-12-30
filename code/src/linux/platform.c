@@ -92,10 +92,15 @@ int platform_mkdir(const char *path)
 
 int platform_resolve_path(const char *path, char *output, size_t size)
 {
-    if (realpath(path, output) == NULL) {
+    char resolved[PATH_MAX];
+
+    if (realpath(path, resolved) == NULL) {
         return -1;
     }
-    (void)size; /* realpath writes at most PATH_MAX bytes; callers size 4096. */
+    if (strlen(resolved) >= size) {
+        return -1;
+    }
+    (void)snprintf(output, size, "%s", resolved);
     return 0;
 }
 

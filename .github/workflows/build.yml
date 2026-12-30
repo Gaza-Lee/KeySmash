@@ -30,7 +30,7 @@ jobs:
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential
+          sudo apt-get install -y build-essential libx11-dev
 
       - name: Linux build and test suite
         run: make -C code test
@@ -52,7 +52,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 wine64
+            build-essential gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 wine
 
       - name: Windows release executables (x86_64 + i686, embedded packs)
         run: make -C code release-windows
@@ -79,34 +79,49 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install with PowerShell and verify
+      - name: Install with PowerShell
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          ./install.ps1
-          $keysmash = Join-Path $env:LOCALAPPDATA 'Programs\keysmash\keysmash.exe'
-          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\keysmash'
-          if ((([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -notcontains $installDir)) {
-            throw 'the installer did not add the install directory to the user PATH'
+          try {
+            ./install.ps1
+          } catch {
+            Write-Host "::error::$($_.Exception.Message)"
+            throw
           }
-          & $keysmash version | Write-Host
-          if ($LASTEXITCODE -ne 0) { throw 'keysmash version failed' }
-          # 'list' exercises the payload self-extraction into %LOCALAPPDATA%.
-          & $keysmash list | Write-Host
-          if ($LASTEXITCODE -ne 0) { throw 'keysmash list failed' }
-          & $keysmash select 'Deep Thock' | Write-Host
-          if ($LASTEXITCODE -ne 0) { throw 'keysmash select failed' }
-          & $keysmash volume 65 | Write-Host
-          & $keysmash volume | Write-Host
-          & $keysmash autostart on | Write-Host
-          if ($LASTEXITCODE -ne 0) { throw 'keysmash autostart on failed' }
-          & $keysmash autostart off | Write-Host
-          if ($LASTEXITCODE -ne 0) { throw 'keysmash autostart off failed' }
-          & $keysmash status | Write-Host
-          if ($LASTEXITCODE -ne 3) { throw 'status should report stopped with exit code 3' }
+
+      - name: Verify installer result and CLI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $keysmash = Join-Path $env:LOCALAPPDATA 'Programs\keysmash\keysmash.exe'
+            $installDir = Join-Path $env:LOCALAPPDATA 'Programs\keysmash'
+            if ((([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -notcontains $installDir)) {
+              throw 'the installer did not add the install directory to the user PATH'
+            }
+            & $keysmash version | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw 'keysmash version failed' }
+            # 'list' exercises the payload self-extraction into %LOCALAPPDATA%.
+            & $keysmash list | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw 'keysmash list failed' }
+            & $keysmash select 'Deep Thock' | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw 'keysmash select failed' }
+            & $keysmash volume 65 | Write-Host
+            & $keysmash volume | Write-Host
+            & $keysmash autostart on | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw 'keysmash autostart on failed' }
+            & $keysmash autostart off | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw 'keysmash autostart off failed' }
+            & $keysmash status | Write-Host
+            if ($LASTEXITCODE -ne 3) { throw 'status should report stopped with exit code 3' }
+          } catch {
+            Write-Host "::error::$($_.Exception.Message)"
+            throw
+          }
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
 

@@ -35,6 +35,19 @@ have_compiler()
     command -v "$1gcc" >/dev/null 2>&1
 }
 
+find_wine()
+{
+    if [ -n "${WINE:-}" ]; then
+        printf '%s\n' "$WINE"
+    elif command -v wine >/dev/null 2>&1; then
+        printf '%s\n' wine
+    elif command -v wine-stable >/dev/null 2>&1; then
+        printf '%s\n' wine-stable
+    elif command -v wine64-stable >/dev/null 2>&1; then
+        printf '%s\n' wine64-stable
+    fi
+}
+
 # Runs the release executable under wine with an isolated environment and
 # checks that the embedded packs self-extract and show up in 'list'. Wine
 # replaces Windows-known variables (APPDATA, TEMP, ...), so the environment
@@ -43,13 +56,14 @@ smoke_test()
 {
     file=$1
     arch=$2
+    wine=$3
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/keysmash-win-smoke.XXXXXX")
     mkdir -p "$tmp/home"
     wine_error=0
     if ! env -u KEYSMASH_PACKS_DIR -u KEYSMASH_PACK -u KEYSMASH_DATA_DIR -u KEYSMASH_CONFIG_DIR \
             WINEDEBUG=-all HOME="$tmp/home" KEYSMASH_DATA_DIR="$tmp/data" \
             KEYSMASH_CONFIG_DIR="$tmp/config" KEYSMASH_RUNTIME_DIR="$tmp/run" \
-            wine "$file" list >"$tmp/out" 2>"$tmp/err"; then
+            "$wine" "$file" list >"$tmp/out" 2>"$tmp/err"; then
         wine_error=1
     fi
     for pack in $PACK_LIST; do
@@ -71,6 +85,7 @@ smoke_test()
 
 failures=0
 built_any=0
+WINE_BIN=$(find_wine)
 
 for arch in $ARCH_LIST; do
     cross="${arch}-w64-mingw32-"
@@ -86,8 +101,8 @@ for arch in $ARCH_LIST; do
     "$cross"strip --strip-unneeded "$CODE/keysmash.exe"
     final="$OUT/keysmash-$VERSION-windows-$arch.exe"
     "$CODE/tools/mkpayload" "$CODE/keysmash.exe" "$final" "$PACKS_ROOT" $PACK_LIST
-    if command -v wine >/dev/null 2>&1; then
-        smoke_test "$final" "$arch" || failures=$((failures + 1))
+    if [ -n "$WINE_BIN" ]; then
+        smoke_test "$final" "$arch" "$WINE_BIN" || failures=$((failures + 1))
     else
         echo "==> windows-$arch: wine not found; skipping the optional smoke test" >&2
         echo "    (the executables are native Windows binaries and are built regardless)" >&2

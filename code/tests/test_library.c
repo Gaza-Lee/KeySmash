@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <ftw.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -113,7 +114,7 @@ int main(void)
     char empty_path[1024];
     char m4a_path[1024];
     char bad_wav[1024];
-    char pack_root[1024];
+    char pack_root[PATH_MAX];
     char imported_dir[512];
     char selected_path[512];
     SoundLibrary *library;
