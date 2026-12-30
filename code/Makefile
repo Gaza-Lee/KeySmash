@@ -74,7 +74,7 @@ else ifeq ($(KEYSMASH_OS),macos)
   CPPFLAGS += -D_DARWIN_C_SOURCE
   CFLAGS += -flto
   LDFLAGS += -flto -Wl,-dead_strip -Wl,-x
-  LDLIBS += -framework CoreFoundation -framework CoreGraphics -framework Carbon
+  LDLIBS += -framework CoreFoundation -framework CoreGraphics
   LDLIBS += -framework CoreAudio -framework AudioToolbox
   TESTS_AVAILABLE := 1
 else ifeq ($(KEYSMASH_OS),windows)

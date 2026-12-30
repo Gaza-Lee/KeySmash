@@ -20,7 +20,6 @@
 
 #include "keycodes.h"
 
-#include <Carbon/HIToolbox/Events.h>
 #include <CoreFoundation/CFRunLoop.h>
 #include <CoreGraphics/CGEvent.h>
 

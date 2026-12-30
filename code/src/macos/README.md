@@ -62,7 +62,7 @@ make test                # full suite runs on macOS too
 make release-macos       # arm64 + x86_64 + lipo-merged universal
 ```
 
-`make` links against CoreGraphics, Carbon, CoreAudio, AudioToolbox, and
+`make` links against CoreGraphics, CoreAudio, AudioToolbox, and
 CoreFoundation. `release-macos` builds each architecture with
 `clang -arch`, merges the universal file with `lipo`, embeds the sound
 packs, and smoke-tests the native slice; the `build.yml` workflow does
