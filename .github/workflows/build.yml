@@ -134,9 +134,16 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $false
+          }
           $keysmash = Join-Path $env:LOCALAPPDATA 'Programs\keysmash\keysmash.exe'
           & $keysmash status | Write-Host
-          if ($LASTEXITCODE -ne 3) { throw 'status should report stopped with exit code 3' }
+          $statusCode = $LASTEXITCODE
+          if ($statusCode -ne 3) { throw "status should report stopped with exit code 3, got $statusCode" }
+          # 'status' exits 3 by design; the pwsh action wrapper otherwise
+          # ends the step with that non-zero $LASTEXITCODE and fails the job.
+          exit 0
 
   macos:
     runs-on: macos-15
